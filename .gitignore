@@ -1,0 +1,5 @@
+mockdrive.keystore
+*.keystore
+*.jks
+apk/build/
+site/

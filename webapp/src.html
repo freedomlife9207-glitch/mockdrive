@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f7a55">
+<title>MockDrive</title>
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#f6f7f4;color:#13201a;font:16px/1.45 system-ui,-apple-system,Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit}
+.scr{min-height:100%;padding:calc(18px + env(safe-area-inset-top)) 18px 30px;max-width:560px;margin:auto}
+.lab{font-size:12px;font-weight:800;color:#0f7a55;letter-spacing:.3px;text-transform:uppercase}
+h1{font-size:28px;line-height:1.1;margin:6px 0 8px;letter-spacing:-.4px}
+h2{font-size:21px;line-height:1.2;margin:8px 0 6px}
+.mut{color:#5b6b63;font-size:14px}
+.card{background:#fff;border-radius:16px;padding:13px 14px;margin:8px 0;box-shadow:0 1px 6px rgba(0,0,0,.06);border:2px solid transparent;display:block;width:100%;text-align:left;color:inherit}
+.card.on{border-color:#0f7a55}
+.btn{display:block;width:100%;border:2px solid #0f7a55;background:#0f7a55;color:#fff;border-radius:14px;padding:14px;font-weight:800;font-size:16px;margin-top:10px;min-height:50px}
+.btn.alt{background:#fff;color:#0f7a55}.btn.red{border-color:#d93025;color:#d93025;background:#fff}
+.btn:disabled{opacity:.45}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-width:46px;height:46px;border-radius:12px;border:1.5px solid #dfe4df;background:#fff;font-weight:800;padding:0 10px;color:#13201a}
+.chip.on{background:#0f7a55;color:#fff;border-color:#0f7a55}
+.inp{width:100%;background:#fff;border:1.5px solid #dfe4df;border-radius:14px;padding:14px;font-size:17px}
+.dark{background:#13261f;color:#fff}.dark .lab{color:#5fd3a2}
+.err{border-color:#d93025}
+.spin{display:inline-block;width:18px;height:18px;border:3px solid #cfe3d8;border-top-color:#0f7a55;border-radius:50%;animation:sp 1s linear infinite;vertical-align:-4px;margin-right:8px}
+@keyframes sp{to{transform:rotate(360deg)}}
+#pmap{height:300px;border-radius:16px;overflow:hidden;margin:10px 0;background:#e8eaed}
+/* driver test */
+#test{position:fixed;inset:0;background:#e8eaed;display:none}
+#tmap{position:absolute;inset:0}
+#shield{position:absolute;inset:0;z-index:900;display:none}
+#lock{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;z-index:950;width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.85);border:0;font-size:16px;display:none}
+#lockMsg{position:absolute;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:940;background:#13261f;color:#fff;border-radius:16px;padding:14px;font-weight:700;display:none}
+.carIc{width:34px;height:34px}
+.carIc div{width:34px;height:34px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3);display:grid;place-items:center;color:#fff;font-weight:900}
+.flt3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.flt3 button{border-radius:14px;border:2px solid;background:#fff;padding:10px 4px;font-weight:800;min-height:66px;color:#13201a}
+.flt3 b{display:block;font-size:24px}
+.pill{border:1.5px solid #d6dcd7;background:#fff;border-radius:999px;padding:7px 12px;font-size:14px;font-weight:600;color:#13201a}
+.pill.on{background:#13261f;color:#fff;border-color:#13261f}
+.big{font-size:44px;font-weight:900;line-height:1}
+.code{font-size:54px;font-weight:900;letter-spacing:8px;text-align:center;margin:20px 0}
+.bar{height:6px;border-radius:3px;background:#dfe4df;overflow:hidden;margin:8px 0}.bar div{height:100%;background:#0f7a55}
+video{width:100%;border-radius:16px;background:#000;max-height:260px}
+.dot{flex:none;width:24px;height:24px;border-radius:50%;color:#fff;font-size:12px;font-weight:800;display:grid;place-items:center}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<div id="app" class="scr"></div>
+<div id="test"><div id="tmap"></div><div id="shield"></div><button id="lock" aria-label="Hold 5 seconds to stop the test">🔒</button><div id="lockMsg"></div></div>
+<script>/*CLIPS*/</script>
+<script>/*CENTRES*/</script>
+<script>/*BUILTIN*/</script>
+<script>
+{
+/* ================= data ================= */
+const TELL=/*TELL*/;
+const SHOW=/*SHOW*/;
+const V=/*V*/;
+const SIGNS_ROUTES=[3,5,8,10],ESTOP_ROUTES=[2,6,9],CATS=["Mirrors","Signals","Speed","Junctions","Positioning","Control","Observation","Manoeuvre"];
+const COL={Minor:"#e0a400",Serious:"#e8710a",Dangerous:"#d93025"},SEVS=["Minor","Serious","Dangerous"],TEST_S=2400;
+OVERPASS="https://overpass-api.de/api/interpreter",NOMI="https://nominatim.openstreetmap.org",PC="https://api.postcodes.io";
+const $=s=>document.querySelector(s),app=$("#app");
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const mmss=x=>{x=Math.max(0,x);return `${Math.floor(x/60)}:${String(Math.floor(x%60)).padStart(2,"0")}`};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+/* ================= geo ================= */
+const rad=d=>d*Math.PI/180,deg=r=>r*180/Math.PI,RE=6371000;
+function dist(a,b){const dLa=rad(b[0]-a[0]),dLo=rad(b[1]-a[1]);const h=Math.sin(dLa/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(dLo/2)**2;return 2*RE*Math.asin(Math.sqrt(h))}
+function bearing(a,b){const y=Math.sin(rad(b[1]-a[1]))*Math.cos(rad(b[0])),x=Math.cos(rad(a[0]))*Math.sin(rad(b[0]))-Math.sin(rad(a[0]))*Math.cos(rad(b[0]))*Math.cos(rad(b[1]-a[1]));return (deg(Math.atan2(y,x))+360)%360}
+function offset(a,brg,m){const d=m/RE,b=rad(brg),la=rad(a[0]),lo=rad(a[1]);const la2=Math.asin(Math.sin(la)*Math.cos(d)+Math.cos(la)*Math.sin(d)*Math.cos(b));const lo2=lo+Math.atan2(Math.sin(b)*Math.sin(d)*Math.cos(la),Math.cos(d)-Math.sin(la)*Math.sin(la2));return [deg(la2),deg(lo2)]}
+const adiff=(a,b)=>{const d=Math.abs(a-b)%360;return d>180?360-d:d};
+function cumul(p){const c=[0];for(let i=1;i<p.length;i++)c.push(c[i-1]+dist(p[i-1],p[i]));return c}
+function project(pts,cum,p,hint=0,win=400){let best={along:0,off:1e9,idx:0};const lo=Math.max(0,hint-30),hi=Math.min(pts.length-1,hint+win),cl=Math.cos(rad(p[0]));
+ for(let i=lo;i<hi;i++){const a=pts[i],b=pts[i+1];const ax=a[1]*cl,ay=a[0],bx=b[1]*cl,by=b[0],px=p[1]*cl,py=p[0];const dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy;const t=L2?Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/L2)):0;const q=[ay+dy*t,(ax+dx*t)/cl];const off=dist(p,q);if(off<best.off)best={along:cum[i]+(cum[i+1]-cum[i])*t,off,idx:i}}return best}
+function pointAt(pts,cum,al){let i=1;while(i<cum.length-1&&cum[i]<al)i++;const a=pts[i-1],b=pts[i];const s=Math.max(0,Math.min(1,(al-cum[i-1])/((cum[i]-cum[i-1])||1)));return {p:[a[0]+(b[0]-a[0])*s,a[1]+(b[1]-a[1])*s],h:bearing(a,b)}}
+function slice(pts,cum,f,t){const o=[pointAt(pts,cum,f).p];for(let i=0;i<pts.length;i++)if(cum[i]>f&&cum[i]<t)o.push(pts[i]);o.push(pointAt(pts,cum,t).p);return o}
+function rng(seed){let s=seed>>>0;return()=>{s=(s+0x6d2b79f5)>>>0;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296}}
+function hash(s){let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return h>>>0}
+
+/* ================= road data, own routing, own map ================= */
+const ORD=["first","second","third","fourth","fifth","sixth","seventh"];
+const CLS={trunk:1,trunk_link:1,primary:2,primary_link:2,secondary:3,secondary_link:3,tertiary:4,tertiary_link:4,unclassified:5,residential:6,living_street:7,service:8};
+const RADIUS=5500;
+const MIRRORS=["https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter","https://overpass.private.coffee/api/interpreter","https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
+async function overpass(q,say){let last="";
+ for(let round=0;round<3;round++)for(const url of MIRRORS){try{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),120000);
+   const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"data="+encodeURIComponent(q),signal:ctl.signal});clearTimeout(tm);
+   if(r.ok){const j=await r.json();if(j.elements&&!(j.remark&&/runtime error|timed out|out of memory/i.test(j.remark)))return j.elements;last="server overloaded"}else last="error "+r.status}
+  catch(e){last=e.name==="AbortError"?"timed out":"no connection"}
+  if(say)say(`Map server busy (${last}) – trying another one…`);await sleep(1500+round*3000)}
+ throw new Error(`The map data servers are busy right now (${last}). Check your connection and try again in a few minutes.`)}
+const ctr=e=>e.center?[e.center.lat,e.center.lon]:[e.lat,e.lon];
+function mph(v){if(!v)return null;if(/national/i.test(v))return 60;const n=parseFloat(v);if(!n)return null;return /km/i.test(v)?Math.round(n/1.609):n}
+
+/* --- small IndexedDB store (road data is too big for localStorage) --- */
+const idb=(()=>{let dbp=null;const open=()=>dbp||(dbp=new Promise((res,rej)=>{const r=indexedDB.open("mockdrive",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
+ const tx=async(mode,fn)=>{const db=await open();return new Promise((res,rej)=>{const t=db.transaction("kv",mode),st=t.objectStore("kv"),q=fn(st);t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)})};
+ return{get:k=>tx("readonly",s=>s.get(k)).catch(()=>null),set:(k,v)=>tx("readwrite",s=>s.put(v,k)).catch(()=>null)}})();
+
+async function findCentre(name){const s=store.get("centre:"+name);if(s)return s;
+ try{if(CENTRE_PC[name]){const j=await (await fetch(`${PC}/postcodes/${encodeURIComponent(CENTRE_PC[name])}`)).json();if(j.result)return [j.result.latitude,j.result.longitude]}
+  const town=name.replace(/\(.*?\)/g,"").trim();
+  for(const q of [`${name} driving test centre`,`${town} driving test centre`,`${town}, United Kingdom`]){const j=await (await fetch(`${NOMI}/search?format=json&limit=1&countrycodes=gb&q=${encodeURIComponent(q)}`)).json();if(j[0])return [+j[0].lat,+j[0].lon];await sleep(1100)}}catch(e){}return null}
+
+/* --- download roads + places once per centre --- */
+async function downloadArea(home,say){const [la,lo]=home;
+ const dLa=RADIUS/110540,dLo=RADIUS/(111320*Math.cos(rad(la))),rw=[],seen=new Set();
+ for(let qy=0;qy<2;qy++)for(let qx=0;qx<2;qx++){const part=qy*2+qx+1;say(`Downloading the roads around the test centre (part ${part} of 4)…`);
+  const s=la-dLa+qy*dLa,n=s+dLa,w=lo-dLo+qx*dLo,e=w+dLo,bb=`${s.toFixed(5)},${w.toFixed(5)},${n.toFixed(5)},${e.toFixed(5)}`;
+  const els=await overpass(`[out:json][timeout:90];(way["highway"~"^(trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential|living_street)$"](${bb});way["highway"="service"]["service"~"^(parking_aisle)$"](${bb});way["highway"="service"][!"service"]["access"!~"^(private|no)$"](${bb}););out body geom qt;`,m=>say(`Part ${part} of 4: ${m}`));
+  for(const x of els)if(!seen.has(x.id)){seen.add(x.id);rw.push(x)}}
+ say("Finding supermarket car parks and places…");
+ const ps=await overpass(`[out:json][timeout:60];(nwr["shop"="supermarket"](around:4500,${la},${lo});nwr["amenity"="parking"](around:4500,${la},${lo});node["place"~"^(city|town|village|suburb)$"](around:15000,${la},${lo}););out center tags 400;`);
+ const ways=[];
+ for(const w of rw){const t=w.tags||{},k=CLS[t.highway];if(!k||!w.geometry||!w.nodes)continue;if(/^(no|private)$/.test(t.access||"")||/^(no|private)$/.test(t.motor_vehicle||""))continue;
+  const rb=/roundabout|circular/.test(t.junction||"");let o=/^(yes|1|true)$/.test(t.oneway||"")?1:t.oneway==="-1"?-1:0;if(rb&&t.oneway!=="no")o=1;
+  const def=k===1?50:30;ways.push({k,n:t.name||"",r:t.ref||"",s:mph(t.maxspeed)||def,o,rb:rb?1:0,ids:w.nodes,g:w.geometry.map(q=>[+q.lat.toFixed(6),+q.lon.toFixed(6)])})}
+ if(ways.length<50)throw new Error("Couldn't get road data for this area. Check your connection and try again.");
+ const shops=ps.filter(e=>e.tags&&e.tags.shop==="supermarket").map(e=>({p:ctr(e),name:e.tags.name||e.tags.brand||"Supermarket"}));
+ const parks=ps.filter(e=>e.tags&&e.tags.amenity==="parking"&&e.tags.access!=="private").map(ctr);
+ let cps=shops.map(s=>{const n=parks.map(p=>({p,d:dist(p,s.p)})).sort((a,b)=>a.d-b.d)[0];return n&&n.d<200?{p:n.p,name:s.name}:null}).filter(Boolean).filter(c=>dist(c.p,home)>600&&dist(c.p,home)<4500);
+ if(!cps.length)cps=shops.filter(s=>dist(s.p,home)>600);
+ const places=ps.filter(e=>e.tags&&e.tags.place&&e.tags.name).map(e=>({p:ctr(e),name:e.tags.name}));
+ return {home,ways,cps,places,made:Date.now()}}
+
+/* --- graph + A* routing --- */
+function buildGraph(D){if(D._g)return D._g;const idx=new Map(),lat=[],lng=[],adj=[];const nid=(id,p)=>{let i=idx.get(id);if(i===undefined){i=lat.length;idx.set(id,i);lat.push(p[0]);lng.push(p[1]);adj.push([])}return i};
+ D.ways.forEach((w,wi)=>{const f=w.k===8?.35:w.k>=6?.85:1,v=Math.max(10,w.s)*.447*f;
+  for(let i=0;i<w.ids.length-1;i++){const a=nid(w.ids[i],w.g[i]),b=nid(w.ids[i+1],w.g[i+1]),len=dist(w.g[i],w.g[i+1]),t=len/v+(w.k===8?3:0);
+   if(w.o!==-1)adj[a].push({t:b,w:t,l:len,wi});if(w.o!==1)adj[b].push({t:a,w:t,l:len,wi})}});
+ const G=.002,grid=new Map();for(let i=0;i<lat.length;i++){const k=Math.floor(lat[i]/G)+":"+Math.floor(lng[i]/G);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(i)}
+ return D._g={lat,lng,adj,grid,G}}
+function snap(D,p,allowService){const g=buildGraph(D);let best=-1,bd=1e9;const la=Math.floor(p[0]/g.G),lo=Math.floor(p[1]/g.G);
+ for(let r=1;r<=3&&best<0;r++)for(let x=-r;x<=r;x++)for(let y=-r;y<=r;y++)for(const i of g.grid.get((la+x)+":"+(lo+y))||[]){const e=g.adj[i];if(!e.length)continue;if(!allowService&&e.every(q=>D.ways[q.wi].k===8))continue;const d=dist(p,[g.lat[i],g.lng[i]]);if(d<bd){bd=d;best=i}}
+ return best}
+function astar(D,s,t,avoid=-1){const g=buildGraph(D),n=g.lat.length,gs=new Float64Array(n).fill(Infinity),prev=new Int32Array(n).fill(-1),pe=new Array(n),done=new Uint8Array(n);
+ const h=i=>dist([g.lat[i],g.lng[i]],[g.lat[t],g.lng[t]])/31;const heap=[];const push=(f,i)=>{heap.push([f,i]);let c=heap.length-1;while(c>0){const p=(c-1)>>1;if(heap[p][0]<=heap[c][0])break;[heap[p],heap[c]]=[heap[c],heap[p]];c=p}};
+ const pop=()=>{const top=heap[0],last=heap.pop();if(heap.length){heap[0]=last;let c=0;for(;;){const l=2*c+1,r=l+1;let m=c;if(l<heap.length&&heap[l][0]<heap[m][0])m=l;if(r<heap.length&&heap[r][0]<heap[m][0])m=r;if(m===c)break;[heap[m],heap[c]]=[heap[c],heap[m]];c=m}}return top};
+ gs[s]=0;push(h(s),s);let it=0;
+ while(heap.length&&it++<400000){const [,u]=pop();if(done[u])continue;done[u]=1;if(u===t)break;
+  for(const e of g.adj[u]){let w=e.w;const pw=pe[u];if(pw&&pw.wi!==e.wi){const a=D.ways[pw.wi],b=D.ways[e.wi];if(a.n!==b.n||!a.n)w+=4}if(prev[u]===e.t)w+=60;if(u===s&&e.t===avoid)w+=600;
+   const nv=gs[u]+w;if(nv<gs[e.t]){gs[e.t]=nv;prev[e.t]=u;pe[e.t]=e;push(nv+h(e.t),e.t)}}}
+ if(!done[t])return null;const nodes=[],edges=[];for(let v=t;v!==s;v=prev[v]){nodes.push(v);edges.push(pe[v])}nodes.push(s);nodes.reverse();edges.reverse();return {nodes,edges,secs:gs[t]}}
+
+function roadName(w){return w.n?w.n:w.r?("the "+w.r):""}
+function makeLeg(D,points){const g=buildGraph(D);let nodes=[],edges=[],secs=0;
+ for(let i=0;i<points.length-1;i++){const a=snap(D,points[i],i===0),b=snap(D,points[i+1],true);if(a<0||b<0)return null;if(a===b)continue;const r=astar(D,a,b,nodes.length>1?nodes[nodes.length-2]:-1);if(!r)return null;
+  if(nodes.length)r.nodes.shift();nodes=nodes.concat(r.nodes);edges=edges.concat(r.edges);secs+=r.secs}
+ if(nodes.length<2)return null;
+ const pts=nodes.map(i=>[g.lat[i],g.lng[i]]),cum=cumul(pts),lim=edges.map(e=>D.ways[e.wi].s);lim.push(lim[lim.length-1]);
+ const steps=[];
+ for(let i=1;i<nodes.length-1;i++){const ein=edges[i-1],eout=edges[i],win=D.ways[ein.wi],wo=D.ways[eout.wi];
+  if(wo.rb&&!win.rb){let j=i,exits=0;while(j<edges.length&&D.ways[edges[j].wi].rb){const nd=nodes[j+1];if(g.adj[nd].some(e=>!D.ways[e.wi].rb&&e.t!==nodes[j]))exits++;j++}
+   const ex=j<edges.length?D.ways[edges[j].wi]:null,nm=ex?roadName(ex):"";steps.push({at:cum[i],text:`at the roundabout, take the ${ORD[Math.max(0,Math.min(6,exits-1))]} exit${nm?" onto "+nm:""}`});continue}
+  if(win.rb||wo.rb)continue;
+  const deg=g.adj[nodes[i]].length;let turn=bearing(pts[i],pts[i+1])-bearing(pts[i-1],pts[i]);turn=((turn+540)%360)-180;const at=Math.abs(turn);
+  const same=win.n&&win.n===wo.n;if(deg<=2&&(same||at<40))continue;if(at<25)continue;if(same&&at<55&&deg<=3)continue;
+  const dir=turn<0?"left":"right",nm=roadName(wo);
+  steps.push({at:cum[i],text:at>150?"make a U-turn when it's safe":at<55?`bear ${dir}${nm?" onto "+nm:""}`:`turn ${dir}${nm?" onto "+nm:""}`})}
+ const st=steps.filter((x,i)=>i===0||x.at-steps[i-1].at>20);
+ return {pts,cum,steps:st,lim,wi:edges.map(e=>e.wi),deg:nodes.map(i=>g.adj[i].length),length:cum[cum.length-1],seconds:secs}}
+function limAt(leg,al){let i=1;while(i<leg.cum.length-1&&leg.cum[i]<al)i++;return leg.lim[i-1]||30}
+
+/* --- parallel park spots: quiet, straight residential streets away from junctions --- */
+function findPP(D,leg,parkAt,signs){if(!leg.wi)return [];const L=leg.length,c=leg.cum,J=[];
+ for(let i=0;i<leg.pts.length;i++){const w=D.ways[leg.wi[Math.min(i,leg.wi.length-1)]];if(leg.deg[i]>2||(w&&w.rb))J.push(c[i])}
+ const segAt=al=>{let i=1;while(i<c.length-1&&c[i]<al)i++;return i-1};
+ const cand=[];
+ for(let a=L*.1;a<L*.9;a+=10){if(Math.abs(a-parkAt)<400)continue;if(signs&&a>signs.from-200&&a<(signs.to||signs.from+2000)+200)continue;
+  if(J.some(x=>x>a-30&&x<a+75))continue;
+  const i0=segAt(a),i1=segAt(a+70),w=D.ways[leg.wi[i0]];if(!w||![5,6,7].includes(w.k)||w.s>30)continue;
+  let ok=true;for(let k=i0;k<=i1;k++){const wk=D.ways[leg.wi[k]];if(wk.n!==w.n||![5,6,7].includes(wk.k)){ok=false;break}}if(!ok)continue;
+  if(adiff(pointAt(leg.pts,c,a+2).h,pointAt(leg.pts,c,a+68).h)>18)continue;
+  const at=a+40;if(!cand.length||at-cand[cand.length-1].at>150)cand.push({at,pt:pointAt(leg.pts,c,at).p,street:w.n||"a quiet street"})}
+ if(!cand.length)return [];const target=parkAt>L/2?L*.3:L*.62;
+ const first=cand.slice().sort((x,y)=>Math.abs(x.at-target)-Math.abs(y.at-target))[0];
+ const out=[first];for(const q of cand)if(out.length<3&&q.at>out[out.length-1].at+500)out.push(q);
+ return out}
+
+/* --- plan 10 routes from the downloaded data --- */
+async function planRoutes(centre,D,say){const home=D.home,cps=D.cps;if(!cps.length)throw new Error("No supermarket car parks found near this test centre.");
+ const R=rng(hash(centre)),routes=[];
+ for(let n=1;n<=10;n++){say(`Planning route ${n} of 10…`);await sleep(30);const cp=cps[(n-1)%cps.length];let sc=1,leg=null;
+  const b1=R()*360,d1=1400+R()*1200,turn=110+R()*140,d2=1200+R()*1200;
+  for(let t=0;t<5;t++){const w1=offset(home,b1,Math.min(4800,d1*sc)),w2=offset(cp.p,(bearing(home,cp.p)+turn)%360,Math.min(4000,d2*sc));const l=makeLeg(D,[home,w1,cp.p,w2,home]);if(!l){sc*=.85;continue}leg=l;const mins=l.seconds/60+4;if(mins<30)sc*=1.3;else if(mins>42)sc*=.78;else break}
+  if(!leg)continue;
+  const parkAt=project(leg.pts,leg.cum,cp.p,0,leg.pts.length).along;let signs=null;
+  if(SIGNS_ROUTES.includes(n)){const from=leg.length*.35,to=Math.min(parkAt-500,leg.length*.62);
+   if(to-from>1200){const a=pointAt(leg.pts,leg.cum,from).p,e=pointAt(leg.pts,leg.cum,to).p,brg=bearing(a,e),far=dist(a,e);
+    const pl=D.places.filter(p=>dist(a,p.p)>far*.8&&adiff(bearing(a,p.p),brg)<50).sort((x,y)=>adiff(bearing(a,x.p),brg)-adiff(bearing(a,y.p),brg))[0];
+    signs={from,to,end:e,place:pl?pl.name:"the town centre"}}}
+  routes.push({n,leg,pp:findPP(D,leg,parkAt,signs),park:cp.p,parkPt:pointAt(leg.pts,leg.cum,parkAt).p,cpName:cp.name,man:n%2?"Reverse bay park":"Forward bay park",signs,estop:ESTOP_ROUTES.includes(n)})}
+ if(!routes.length)throw new Error("Couldn't plan routes on these roads. Try moving the pin onto a road.");
+ return {centre,home,routes}}
+
+async function prepareCentre(name,home,say,force){const key="area2:"+name;let D=force?null:await idb.get(key);
+ if(D&&dist(D.home,home)>300)D=null;
+ if(!D){D=await downloadArea(home,say);await idb.set(key,D)}
+ let set=force?null:await idb.get("plan3:"+name);if(set&&dist(set.home,home)>50)set=null;
+ if(!set){set=await planRoutes(name,D,say);await idb.set("plan3:"+name,set)}
+ return {D,set}}
+
+/* --- MockDrive's own map: simple & bold, drawn on a canvas --- */
+const mapStyle="own";let manCount=store.get("manCount")||2;
+const MSTY={green:"#d3e6c4",water:"#a9d3f0",bg:"#eceee8",cas:"#b9beb3",minor:"#ffffff",main:"#ffd23f",mainCas:"#c99a00",svc:"#f7f7f4",route:"#1a73e8",done:"#9aa0a6",text:"#1d2a22"};
+function MDMap(cv,D,opts={}){const M={cv,D,c:[...D.home],s:.25,rot:0,anchorY:.5,route:null,done:null,markers:[],car:null,interactive:!!opts.interactive,onTap:opts.onTap};
+ const cl=Math.cos(rad(D.home[0]));const P=p=>[(p[1]-D.home[1])*cl*111320,-(p[0]-D.home[0])*110540];const U=(x,y)=>[D.home[0]-y/110540,D.home[1]+x/(cl*111320)];
+ const bbOf=xy=>{let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const q of xy){a=Math.min(a,q[0]);b=Math.min(b,q[1]);c=Math.max(c,q[0]);d=Math.max(d,q[1])}return [a,b,c,d]};
+ const BG=[];if(D.bg){for(const g of D.bg.g||[]){const xy=g.map(P);BG.push({t:"g",xy,bb:bbOf(xy)})}for(const g of D.bg.w||[]){const xy=g.map(P);BG.push({t:"w",xy,bb:bbOf(xy)})}for(const g of D.bg.r||[]){const xy=g.map(P);BG.push({t:"r",xy,bb:bbOf(xy)})}}
+ const W=D.ways.map(w=>{const xy=w.g.map(P);let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const q of xy){a=Math.min(a,q[0]);b=Math.min(b,q[1]);c=Math.max(c,q[0]);d=Math.max(d,q[1])}return {w,xy,bb:[a,b,c,d]}});
+ M.toScreen=(p)=>{const [x,y]=P(p),[cx,cy]=P(M.c),dx=(x-cx)*M.s,dy=(y-cy)*M.s,r=-rad(M.rot),cw=cv.clientWidth,ch=cv.clientHeight;return [cw/2+dx*Math.cos(r)-dy*Math.sin(r),ch*M.anchorY+dx*Math.sin(r)+dy*Math.cos(r)]};
+ M.fromScreen=(sx,sy)=>{const cw=cv.clientWidth,ch=cv.clientHeight,dx=sx-cw/2,dy=sy-ch*M.anchorY,r=rad(M.rot),x=(dx*Math.cos(r)-dy*Math.sin(r))/M.s,y=(dx*Math.sin(r)+dy*Math.cos(r))/M.s,[cx,cy]=P(M.c);return U(cx+x,cy+y)};
+ M.fit=(pts,pad=30)=>{const xy=pts.map(P);let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const q of xy){a=Math.min(a,q[0]);b=Math.min(b,q[1]);c=Math.max(c,q[0]);d=Math.max(d,q[1])}
+  M.rot=0;M.anchorY=.5;M.c=U((a+c)/2,(b+d)/2);M.s=Math.min((cv.clientWidth-2*pad)/Math.max(50,c-a),(cv.clientHeight-2*pad)/Math.max(50,d-b));M.draw()};
+ M.draw=()=>{const dpr=window.devicePixelRatio||1,cw=cv.clientWidth,ch=cv.clientHeight;if(!cw||!ch)return;if(cv.width!==Math.round(cw*dpr)||cv.height!==Math.round(ch*dpr)){cv.width=Math.round(cw*dpr);cv.height=Math.round(ch*dpr)}
+  const x=cv.getContext("2d");x.setTransform(dpr,0,0,dpr,0,0);x.fillStyle=MSTY.bg;x.fillRect(0,0,cw,ch);
+  const R=Math.hypot(cw,ch)/M.s,[cx,cy]=P(M.c),rr=-rad(M.rot),co=Math.cos(rr),si=Math.sin(rr),ay=ch*M.anchorY;
+  const S=(X,Y)=>{const dx=(X-cx)*M.s,dy=(Y-cy)*M.s;return [cw/2+dx*co-dy*si,ay+dx*si+dy*co]},SP=p=>{const q=P(p);return S(q[0],q[1])};const vis=W.filter(o=>o.bb[2]>cx-R&&o.bb[0]<cx+R&&o.bb[3]>cy-R&&o.bb[1]<cy+R);
+  const z=M.s,line=(o)=>{x.beginPath();o.xy.forEach((q,i)=>{const p=S(q[0],q[1]);i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1])})};
+  const wid=k=>k<=3?Math.max(3,14*z*1.2):k===4?Math.max(2.5,11*z*1.2):k===8?Math.max(1,5*z):Math.max(1.5,9*z*1.2);
+  x.lineCap="round";x.lineJoin="round";
+  for(const o of BG){if(!(o.bb[2]>cx-R&&o.bb[0]<cx+R&&o.bb[3]>cy-R&&o.bb[1]<cy+R))continue;line(o);if(o.t==="r"){x.strokeStyle=MSTY.water;x.lineWidth=Math.max(2,14*z);x.stroke()}else{x.closePath();x.fillStyle=o.t==="w"?MSTY.water:MSTY.green;x.fill()}}
+  const order=vis.slice().sort((a,b)=>b.w.k-a.w.k);
+  for(const o of order){line(o);x.strokeStyle=o.w.k<=3?MSTY.mainCas:MSTY.cas;x.lineWidth=wid(o.w.k)+2.5;x.stroke()}
+  for(const o of order){line(o);x.strokeStyle=o.w.k<=3?MSTY.main:o.w.k===8?MSTY.svc:MSTY.minor;x.lineWidth=wid(o.w.k);x.stroke()}
+  const osm=mapStyle==="osm";
+  const poly=(pts,col,w,cas)=>{if(!pts||pts.length<2)return;x.beginPath();pts.forEach((p,i)=>{const s=SP(p);i?x.lineTo(s[0],s[1]):x.moveTo(s[0],s[1])});if(cas){x.strokeStyle="#ffffff";x.lineWidth=w+4;x.stroke()}x.strokeStyle=col;x.lineWidth=w;x.stroke()};
+  poly(M.done,MSTY.done,Math.max(4,9*z),true);poly(M.route,MSTY.route,Math.max(5,10*z),true);
+  // street names (bold, upright)
+  if(!osm&&M.s>.35){x.font="800 15px system-ui,Roboto,sans-serif";x.textAlign="center";x.textBaseline="middle";const boxes=[],seen=new Set();let n=0;
+   for(const o of vis.slice().sort((a,b)=>a.w.k-b.w.k)){const nm=o.w.n;if(!nm||seen.has(nm)||o.w.k===8||n>12)continue;const tw=x.measureText(nm).width+16;let best=null;
+    for(let i=0;i<o.xy.length-1;i++){const a=S(o.xy[i][0],o.xy[i][1]),b=S(o.xy[i+1][0],o.xy[i+1][1]),L=Math.hypot(b[0]-a[0],b[1]-a[1]);const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
+     if(L>tw&&mx>20&&mx<cw-20&&my>20&&my<ch-20&&(!best||L>best.L))best={a,b,L,mx,my}}
+    if(!best)continue;let ang=Math.atan2(best.b[1]-best.a[1],best.b[0]-best.a[0]);if(ang>Math.PI/2)ang-=Math.PI;if(ang<-Math.PI/2)ang+=Math.PI;
+    const bx=[best.mx-tw/2,best.my-tw/2,best.mx+tw/2,best.my+tw/2];if(boxes.some(q=>q[0]<bx[2]&&q[2]>bx[0]&&q[1]<bx[3]&&q[3]>bx[1]))continue;boxes.push(bx);seen.add(nm);n++;
+    x.save();x.translate(best.mx,best.my);x.rotate(ang);x.lineWidth=4;x.strokeStyle="#ffffff";x.strokeText(nm,0,1);x.fillStyle=MSTY.text;x.fillText(nm,0,1);x.restore()}}
+  for(const m of M.markers){const s=SP(m.p);x.beginPath();x.arc(s[0],s[1],m.r||10,0,7);x.fillStyle=m.c;x.fill();x.lineWidth=3;x.strokeStyle="#fff";x.stroke();
+   if(m.label){x.font="800 13px system-ui,sans-serif";x.textAlign="left";x.lineWidth=4;x.strokeStyle="#fff";x.strokeText(m.label,s[0]+14,s[1]);x.fillStyle=MSTY.text;x.fillText(m.label,s[0]+14,s[1])}}
+  if(M.car){const s=SP(M.car.p),h=rad((M.car.h||0)-M.rot);x.save();x.translate(s[0],s[1]);x.rotate(h);x.beginPath();x.arc(0,0,20,0,7);x.fillStyle="rgba(26,115,232,.18)";x.fill();
+   x.beginPath();x.moveTo(0,-15);x.lineTo(11,11);x.lineTo(0,5);x.lineTo(-11,11);x.closePath();x.fillStyle=MSTY.route;x.fill();x.lineWidth=3;x.strokeStyle="#fff";x.stroke();x.restore()}};
+ if(M.interactive){const pts=new Map();let moved=0,startD=0,startS=0;
+  cv.addEventListener("pointerdown",e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.offsetX,e.offsetY]);moved=0;if(pts.size===2){const [a,b]=[...pts.values()];startD=Math.hypot(a[0]-b[0],a[1]-b[1]);startS=M.s}});
+  cv.addEventListener("pointermove",e=>{if(!pts.has(e.pointerId))return;const old=pts.get(e.pointerId),now=[e.offsetX,e.offsetY];pts.set(e.pointerId,now);
+   if(pts.size===1){const dx=now[0]-old[0],dy=now[1]-old[1];moved+=Math.abs(dx)+Math.abs(dy);const c=M.toScreen(M.c);M.c=M.fromScreen(c[0]-dx,c[1]-dy);M.draw()}
+   else if(pts.size===2){const [a,b]=[...pts.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1]);M.s=Math.max(.02,Math.min(4,startS*d/Math.max(1,startD)));moved+=99;M.draw()}});
+  const up=e=>{if(pts.size===1&&moved<8&&M.onTap)M.onTap(M.fromScreen(e.offsetX,e.offsetY));pts.delete(e.pointerId)};cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",e=>pts.delete(e.pointerId));
+  cv.addEventListener("wheel",e=>{e.preventDefault();M.s=Math.max(.02,Math.min(4,M.s*(e.deltaY<0?1.2:1/1.2)));M.draw()},{passive:false});
+  cv.style.touchAction="none"}
+ window.addEventListener("resize",()=>M.draw());return M}
+
+/* ================= voice ================= */
+const aud=new Audio();let ttsVoice=null;
+function pickVoice(){try{const v=speechSynthesis.getVoices().filter(x=>/en[-_]GB/i.test(x.lang));ttsVoice=v.find(x=>/natural|enhanced|neural|premium|google/i.test(x.name))||v[0]||null}catch(e){}}
+try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
+function unlockAudio(){try{aud.src=CLIPS[V.thanks];aud.volume=0;const p=aud.play();if(p)p.then(()=>{aud.pause();aud.volume=1}).catch(()=>{});}catch(e){}try{speechSynthesis.speak(new SpeechSynthesisUtterance(""))}catch(e){}}
+let lastSpoken=0;
+function say(t){if(t===V.thanks&&Date.now()-lastSpoken<5000)return;lastSpoken=Date.now();try{window.__onSay&&window.__onSay(t)}catch(e){}try{aud.pause()}catch(e){}try{speechSynthesis.cancel()}catch(e){}
+ if(CLIPS[t]){aud.src=CLIPS[t];aud.volume=1;aud.play().catch(()=>tts(t));return}tts(t)}
+function tts(t){if(window.MDNative){try{MDNative.speak(t.replace("light(s)","lights").replace("it/them","them"));return}catch(e){}}try{const u=new SpeechSynthesisUtterance(t.replace("light(s)","lights").replace("it/them","them"));u.lang="en-GB";if(ttsVoice)u.voice=ttsVoice;u.rate=.92;speechSynthesis.speak(u)}catch(e){}}
+
+/* ================= link between phones (ntfy.sh, or BroadcastChannel for local testing) ================= */
+const ME=Math.random().toString(36).slice(2,8);
+function makeBus(code,onMsg){const topic="mockdrive-v1-"+code;
+ if(/[?&]local=1/.test(location.search)&&"BroadcastChannel"in window){const bc=new BroadcastChannel(topic);bc.onmessage=e=>{const m=e.data;if(m.f!==ME)onMsg(m)};return{send:m=>bc.postMessage({...m,f:ME}),close:()=>bc.close()}}
+ let es=null,closed=false;
+ const open=()=>{es=new EventSource(`https://ntfy.sh/${topic}/sse`);es.onmessage=async e=>{try{const d=JSON.parse(e.data);if(d.event!=="message")return;let txt=d.message;if(d.attachment&&d.attachment.url){txt=await (await fetch(d.attachment.url)).text()}const m=JSON.parse(txt);if(m.f!==ME)onMsg(m)}catch(x){}};es.onerror=()=>{if(closed)return;es.close();setTimeout(()=>!closed&&open(),2000)}};open();
+ const q=[];let busy=false,last=0;
+ async function pump(){if(busy)return;busy=true;while(q.length){const wait=Math.max(0,last+1200-Date.now());if(wait)await sleep(wait);const m=q.shift();last=Date.now();
+  for(let i=0;i<(m.t==="state"?3:8);i++){try{const r=await fetch(`https://ntfy.sh/${topic}`,{method:"POST",body:JSON.stringify({...m,f:ME})});if(r.ok)break;await sleep(3000)}catch(e){await sleep(2000)}}}busy=false}
+ return{send(m){if(m.t==="state"){const i=q.findIndex(x=>x.t==="state");if(i>=0){q[i]=m;return}}q.push(m);pump()},close(){closed=true;es&&es.close()}}}
+
+/* ================= screens ================= */
+let pmap=null;
+const EDI=["Edinburgh (Currie)","Edinburgh (Musselburgh)"];
+async function readyCentres(){const out={};for(const n of EDI)out[n]=!!(await idb.get("plan3:"+n));return out}
+async function home(){stopEverything();app.onclick=null;if(SV){try{SV.bus.close()}catch(e){}clearInterval(SV.tick);SV=null}
+ app.innerHTML=`<div class="lab">MockDrive</div><h1>A full 40-minute mock driving test</h1>
+ <p class="mut">Two phones: the driver's phone sits in a holder and shows only the map. The supervisor's phone runs the test.</p>
+ <button class="btn" id="bD">I'm the driver – this phone goes in the holder</button>
+ <button class="btn alt" id="bS">I'm the supervisor</button>
+ <div class="card" id="prep" style="margin-top:18px"><b>Edinburgh test centres</b><div class="mut" id="prepS">Checking…</div></div>
+ <p class="mut" style="margin-top:18px;font-size:13px">Practice only. A qualified supervising driver must sit beside a learner. Mount the phone in a holder – the driver must not touch it while driving. Routes are practice routes around the test area, not official DVSA routes. Map and road data © OpenStreetMap contributors.</p>`;
+ $("#bD").onclick=driverPick;$("#bS").onclick=supJoin;
+ const r=await readyCentres();const all=EDI.every(n=>r[n]);
+ if(!$("#prepS"))return;
+ $("#prepS").innerHTML=all?"✓ Currie and Musselburgh are built into the app – 10 routes each, no download needed.":`Not ready yet. On Wi-Fi, prepare both now (about 2–3 minutes). After that they work without waiting.<button class="btn" id="prepB">Prepare Edinburgh centres</button>`;
+ const b=$("#prepB");if(b)b.onclick=prepEdinburgh}
+async function prepEdinburgh(){const box=$("#prepS");
+ for(const n of EDI){try{const p=await findCentre(n);if(!p)throw new Error("Couldn't find "+n);store.set("centre:"+n,p);
+   await prepareCentre(n,p,m=>{box.innerHTML=`<span class="spin"></span>${esc(n)}: ${esc(m)}`},false)}
+  catch(e){box.innerHTML=`<span style="color:#d93025">${esc(e.message||"Something went wrong")}</span><button class="btn" id="prepB">Try again</button>`;$("#prepB").onclick=prepEdinburgh;return}}
+ box.textContent="✓ Currie and Musselburgh are built into the app – 10 routes each, no download needed."}
+
+/* ---------- driver setup ---------- */
+const DS={centre:null,pin:null,set:null,D:null,n:1,sim:false,simX:5};window.__dbg={DS,get T(){return T}};
+async function driverPick(){const r=await readyCentres();
+ app.innerHTML=`<div class="lab">Step 1 · Test centre</div><h2>Where is your test?</h2>
+ <input class="inp" id="q" placeholder="Search 304 test centres" autocomplete="off"><div id="list"></div><button class="btn alt" id="bk">Back</button>`;
+ const draw=()=>{const v=$("#q").value.toLowerCase();$("#list").innerHTML=CENTRES.filter(c=>c.n.toLowerCase().includes(v)).sort((a,b)=>(r[b.n]?1:0)-(r[a.n]?1:0)).slice(0,60).map(c=>`<button class="card" data-c="${esc(c.n)}"><b>${esc(c.n)}</b>${r[c.n]?' <span style="color:#0f7a55;font-weight:800">✓ ready</span>':""}<div class="mut">${esc(c.r)}</div></button>`).join("")};
+ $("#q").oninput=draw;draw();$("#bk").onclick=home;
+ $("#list").onclick=e=>{const b=e.target.closest("[data-c]");if(b)driverPin(b.dataset.c)}}
+
+function mapBox(){return `<div id="pmap" style="position:relative"><canvas id="pcv" style="width:100%;height:100%;display:block"></canvas></div>`}
+async function driverPin(name){DS.centre=name;DS.set=null;DS.D=null;
+ app.innerHTML=`<div class="lab">Test centre</div><h2>${esc(name)}</h2><p class="mut" id="msg"><span class="spin"></span>Finding the test centre…</p>${mapBox()}<div id="act"></div>`;
+ const saved=await idb.get("plan3:"+name);
+ if(saved){DS.set=saved;DS.D=await idb.get("area2:"+name);DS.pin=saved.home;if(DS.D){showPinMap(true);DS.n=saved.routes[0].n;return driverRoutes()}}
+ const p=await findCentre(name);
+ if(!p){$("#msg").textContent="Couldn't find this centre's location. Check your connection and try again.";$("#act").innerHTML=`<button class="btn" id="re">Try again</button><button class="btn alt" id="bk">Choose another centre</button>`;$("#re").onclick=()=>driverPin(name);$("#bk").onclick=driverPick;return}
+ DS.pin=p;await loadArea(false)}
+async function loadArea(force){$("#msg").textContent="Getting the roads around the test centre. This takes a minute or two the first time.";$("#act").innerHTML=`<p><span class="spin"></span><span id="st">Starting…</span></p>`;
+ try{let D=force?null:await idb.get("area2:"+DS.centre);if(D&&dist(D.home,DS.pin)>300)D=null;
+  if(!D){D=await downloadArea(DS.pin,m=>{const e=$("#st");if(e)e.textContent=m});await idb.set("area2:"+DS.centre,D)}
+  DS.D=D;showPinMap(false);$("#msg").textContent="Is the red pin on the test centre? If not, tap the right spot.";
+  $("#act").innerHTML=`<button class="btn" id="ok">Yes – plan 10 routes here</button><button class="btn alt" id="bk">Choose another centre</button>`;
+  $("#bk").onclick=driverPick;$("#ok").onclick=driverPlan}
+ catch(e){$("#act").innerHTML=`<div class="card err">${esc(e.message||"Couldn't download the roads.")}</div><button class="btn" id="re">Try again</button><button class="btn alt" id="bk">Choose another centre</button>`;$("#re").onclick=()=>loadArea(force);$("#bk").onclick=driverPick}}
+function showPinMap(locked){const cv=$("#pcv");pmap=MDMap(cv,DS.D,{interactive:true,onTap:locked?null:p=>{if(dist(p,DS.D.home)>2500){$("#msg").textContent="That's too far from the downloaded area – choose a spot nearer the test centre.";return}DS.pin=p;pmap.markers=[{p,c:"#d93025",label:"Test centre"}];pmap.draw()}});
+ pmap.c=[...DS.pin];pmap.s=.6;pmap.markers=[{p:DS.pin,c:"#d93025",label:"Test centre"}];requestAnimationFrame(()=>pmap.draw())}
+async function driverPlan(){store.set("centre:"+DS.centre,DS.pin);$("#act").innerHTML=`<p><span class="spin"></span><span id="st">Planning…</span></p>`;
+ try{const D=DS.D;if(dist(D.home,DS.pin)>1)D.home=[...DS.pin];DS.set=await planRoutes(DS.centre,D,m=>{const e=$("#st");if(e)e.textContent=m});await idb.set("area2:"+DS.centre,{...D,_g:undefined});await idb.set("plan3:"+DS.centre,DS.set);DS.n=DS.set.routes[0].n;driverRoutes()}
+ catch(e){$("#act").innerHTML=`<div class="card err">${esc(e.message||"Couldn't plan routes.")}</div><button class="btn" id="re">Try again</button>`;$("#re").onclick=driverPlan}}
+
+function manPlan(r){const pp=r.pp&&r.pp.length>0;if(manCount===2)return {pp,bay:true};return r.n%2===0&&pp?{pp:true,bay:false}:{pp:false,bay:true}}
+function manText(r){const m=manPlan(r),a=[];if(m.pp)a.push(`Parallel park on ${esc(r.pp[0].street)}`);if(m.bay)a.push(`${r.man} at ${esc(r.cpName)}`);if(manCount===2&&!m.pp)a.push("(no quiet street found for a parallel park on this route)");return "Manoeuvres: "+a.join(" + ")}
+function driverRoutes(){const r=DS.set.routes.find(x=>x.n===DS.n)||DS.set.routes[0];
+ $("#msg").textContent="Pick one of the 10 practice routes. Drag and pinch to look around.";
+ pmap.route=r.leg.pts;pmap.done=null;pmap.markers=[{p:DS.set.home,c:"#d93025",label:"Test centre"},{p:r.park,c:"#1a73e8",label:r.cpName+" car park"}];if(r.signs)pmap.markers.push({p:r.signs.end,c:"#0b6b3a",r:8});pmap.fit(r.leg.pts);
+ $("#act").innerHTML=`<div class="row">${DS.set.routes.map(x=>`<button class="chip ${x.n===r.n?"on":""}" data-n="${x.n}">${x.n}${x.signs?" ⇧":""}</button>`).join("")}</div>
+ <div class="card"><b>Route ${r.n} · ${(r.leg.length/1609).toFixed(1)} miles · about ${Math.round(r.leg.seconds/60)+4} min</b>
+ <div class="mut">${manText(r)}</div>${r.signs?`<div class="mut">Follow the signs to ${esc(r.signs.place)}</div>`:""}${r.estop?`<div class="mut">Emergency stop (the supervisor picks a safe moment)</div>`:""}</div>
+  <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Manoeuvres per test</b><span class="row"><button class="chip ${manCount===1?"on":""}" data-mc="1">1</button><button class="chip ${manCount===2?"on":""}" data-mc="2">2</button></span></div>
+ <p class="mut" style="margin:-2px 4px 6px;font-size:13px">1 is like the real test. 2 adds a parallel park on every route for extra practice.</p>
+ <label class="card" style="display:flex;gap:12px;align-items:center"><input type="checkbox" id="sim" ${DS.sim?"checked":""} style="width:24px;height:24px"><span><b>Simulate the drive</b><br><span class="mut">For trying it at home – the car moves by itself.</span></span></label>
+ <div class="row" id="simx" style="${DS.sim?"":"display:none"}">${[1,5,10,20].map(x=>`<button class="chip ${DS.simX===x?"on":""}" data-x="${x}">${x}×</button>`).join("")}</div>
+ <button class="btn" id="go">Start – connect the supervisor</button><button class="btn alt" id="rp">${typeof BUILTIN!=="undefined"&&BUILTIN[DS.centre]?"Reset to the built-in routes":"Download the roads again"}</button><button class="btn alt" id="bk">Back</button>`;
+ $("#act").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.n){DS.n=+b.dataset.n;driverRoutes()}if(b.dataset.x){DS.simX=+b.dataset.x;driverRoutes()}if(b.dataset.mc){manCount=+b.dataset.mc;store.set("manCount",manCount);driverRoutes()}};
+ $("#sim").onchange=e=>{DS.sim=e.target.checked;$("#simx").style.display=DS.sim?"":"none"};
+ $("#rp").onclick=async()=>{if(typeof BUILTIN!=="undefined"&&BUILTIN[DS.centre]){await seedOne(DS.centre);return driverPin(DS.centre)}await idb.set("plan3:"+DS.centre,null);await idb.set("area2:"+DS.centre,null);driverPin(DS.centre)};$("#bk").onclick=driverPick;$("#go").onclick=()=>driverStart(r)}
+
+/* ---------- driver test ---------- */
+let T=null;
+function stopEverything(){if(!T)return;try{navigator.geolocation.clearWatch(T.watch)}catch(e){}clearInterval(T.simT);clearInterval(T.beat);try{T.bus.close()}catch(e){}try{T.rec&&T.rec.state!=="inactive"&&T.rec.stop()}catch(e){}try{T.stream&&T.stream.getTracks().forEach(t=>t.stop())}catch(e){}try{T.wake&&T.wake.release()}catch(e){}$("#test").style.display="none";T=null}
+
+async function driverStart(route){unlockAudio();if(route.parkAt==null)route.parkAt=project(route.leg.pts,route.leg.cum,route.park,0,route.leg.pts.length).along;if(!route.pp&&DS.D&&route.leg.wi)route.pp=findPP(DS.D,route.leg,project(route.leg.pts,route.leg.cum,route.park,0,route.leg.pts.length).along,route.signs);if(!route.pp)route.pp=[];if(!route.parkPt)route.parkPt=pointAt(route.leg.pts,route.leg.cum,project(route.leg.pts,route.leg.cum,route.park,0,route.leg.pts.length).along).p;
+ const code=String(Math.floor(100000+Math.random()*900000));const tell=Math.floor(Math.random()*TELL.length);const opts=[tell];
+ while(opts.length<4){const k=Math.floor(Math.random()*TELL.length);if(!opts.includes(k)&&TELL[k][1]!==TELL[tell][1])opts.push(k)}opts.sort(()=>Math.random()-.5);
+ T={code,route,leg:route.leg,set:DS.set,D:DS.D,sim:DS.sim?DS.simX:0,
+  s:{code,stage:"lobby",mode:"app",sup:false,centre:DS.centre,n:route.n,man:route.man,signsPlace:route.signs?route.signs.place:null,ppOn:manPlan(route).pp,bayOn:manPlan(route).bay,ppStreet:manPlan(route).pp?route.pp[0].street:null,ppAsked:false,ppRes:null,ppSkips:0,estop:route.estop,miles:+(route.leg.length/1609).toFixed(1),
+   tell,opts,ans:null,show:Math.floor(Math.random()*SHOW.length),showAsked:false,showRes:null,parkAsked:false,parkRes:null,signsOn:false,wrong:0,startedAt:null,clock:0,speed:0,lim:30,prog:0,sim:DS.sim?DS.simX:0},
+  faults:[],idx:0,along:0,off:0,rerouted:false,rerouting:false,announced:new Set(),signs:{started:false,active:false},park:{asked:false,done:false},pp:{idx:0,asked:false,done:!manPlan(route).pp,list:route.pp||[]},showThanked:false,estopN:0,estopUntil:0,
+  prevSpeed:0,prevT:0,sp:0,cool:0,finished:false,simAlong:0,lastBeat:0};
+ // permissions now, while the driver can still touch the phone
+ try{T.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false})}catch(e){T.stream=null}
+ if(!T.sim)navigator.geolocation.getCurrentPosition(()=>{},()=>{},{enableHighAccuracy:true});
+ if(!T.s.bayOn){T.park.asked=T.park.done=true}
+ T.bus=makeBus(code,driverMsg);
+ app.innerHTML=`<div class="lab">Step 3 · Connect the supervisor</div><h2>On the supervisor's phone, open this page, tap “I'm the supervisor” and enter:</h2>
+ <div class="code">${code}</div><p class="mut" style="text-align:center"><span class="spin"></span>Waiting for the supervisor…</p>
+ ${T.stream?"":`<div class="card err">Camera not available – the test will run without video.</div>`}
+ <p class="mut">Then mount this phone in the holder with the back camera facing the road, and plug it in. Once the test starts this screen shows only the map and ignores touches.</p>
+ <button class="btn alt" id="cx">Cancel</button>`;$("#cx").onclick=home}
+
+function broadcast(){if(!T)return;T.bus.send({t:"state",s:T.s,fl:T.faults.slice(-28)})}
+function driverMsg(m){if(!T)return;const s=T.s;
+ if(m.t==="join"){if(!s.sup){s.sup=true;openTestView()}broadcast();return}
+ if(m.t!=="cmd")return;const c=m.c;
+ if(c==="mode")s.mode=m.v;
+ if(c==="tell"&&s.stage==="lobby"){s.stage="tell";lockScreen(true);say(TELL[s.tell][0])}
+ if(c==="ans")s.ans=m.v;
+ if(c==="drive"&&s.stage==="tell"){s.stage="drive";startDrive()}
+ if(c==="showRes"){s.showRes=m.v;if(!T.showThanked){T.showThanked=true;say(V.thanks)}}
+ if(c==="ppRes"&&T.pp.asked&&!T.pp.done){if(m.v==="skip"){s.ppSkips++;T.pp.idx++;T.pp.asked=false;s.ppAsked=false;if(T.pp.idx>=T.pp.list.length){T.pp.done=true;s.ppRes="Skipped – no suitable spot"}else{s.ppStreet=T.pp.list[T.pp.idx].street}say(V.ppskip)}else{T.pp.done=true;s.ppRes=m.v;say(V.ppdone)}}
+ if(c==="parkRes"&&T.park.asked&&!T.park.done){s.parkRes=m.v;T.park.done=true;say(V.parkdone)}
+ if(c==="estop"&&s.stage==="drive"&&Date.now()>T.estopUntil){T.estopUntil=Date.now()+30000;say(V.estopA);setTimeout(()=>T&&say(V.estopB),9000);setTimeout(()=>T&&say(V.moveoff),17000)}
+ if(c==="end")finish();
+ if(c==="addFault")T.faults.push({...m.v,id:Math.random().toString(36).slice(2,7)});
+ if(c==="editFault"){const f=T.faults.find(x=>x.id===m.id);if(f)Object.assign(f,m.v)}
+ broadcast()}
+
+let tmap=null;
+function openTestView(){$("#test").style.display="block";
+ $("#tmap").innerHTML='<canvas id="tcv" style="width:100%;height:100%;display:block"></canvas>';
+ tmap=MDMap($("#tcv"),T.D,{interactive:false});const r=T.route;
+ tmap.route=r.leg.pts;tmap.markers=[{p:T.set.home,c:"#d93025"},{p:r.park,c:"#1a73e8"}];tmap.car={p:r.leg.pts[0],h:pointAt(r.leg.pts,r.leg.cum,0).h};
+ requestAnimationFrame(()=>tmap.fit(r.leg.pts,40));
+ $("#lockMsg").style.display="block";$("#lockMsg").textContent="Supervisor connected. Mount this phone now – the test starts from their phone.";
+ if(!/[?&]local=1/.test(location.search)){try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}}
+ wake()}
+async function wake(){try{T.wake=await navigator.wakeLock.request("screen")}catch(e){}}
+document.addEventListener("visibilitychange",()=>{if(T&&document.visibilityState==="visible")wake()});
+function lockScreen(on){$("#shield").style.display=on?"block":"none";$("#lock").style.display=on?"block":"none";$("#lockMsg").style.display="none"}
+{let hold=null;const lk=$("#lock");lk.addEventListener("pointerdown",()=>{hold=setTimeout(()=>finish(),5000)});["pointerup","pointerleave","pointercancel"].forEach(ev=>lk.addEventListener(ev,()=>clearTimeout(hold)))}
+["touchstart","touchmove","pointerdown","click","contextmenu"].forEach(ev=>$("#shield").addEventListener(ev,e=>{e.preventDefault();e.stopPropagation()},{passive:false}));
+
+function startDrive(){const s=T.s;s.startedAt=Date.now();T.startedAt=s.startedAt;say(V.start);lockScreen(true);
+ if(T.stream){try{const mt=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm","video/mp4"].find(x=>window.MediaRecorder&&MediaRecorder.isTypeSupported(x));
+  T.chunks=[];T.rec=new MediaRecorder(T.stream,mt?{mimeType:mt,videoBitsPerSecond:2500000}:undefined);T.rec.ondataavailable=e=>e.data&&e.data.size&&T.chunks.push(e.data);T.rec.start(10000)}catch(e){T.rec=null}}
+ tmap.markers=[];tmap.s=.9;tmap.anchorY=.66;tmap.c=T.route.leg.pts[0];tmap.rot=tmap.car.h;tmap.draw();
+ if(T.sim)T.simT=setInterval(simStep,1000);
+ else T.watch=navigator.geolocation.watchPosition(p=>onFix([p.coords.latitude,p.coords.longitude],p.coords.speed==null?-1:p.coords.speed,p.coords.heading==null?-1:p.coords.heading),()=>{},{enableHighAccuracy:true,maximumAge:0,timeout:15000});
+ T.beat=setInterval(()=>{if(T&&!T.finished){T.s.clock=Math.round(T.clock);broadcast()}},15000)}
+
+function simStep(){const lg=T.leg,here=pointAt(lg.pts,lg.cum,T.simAlong).p;let m=Math.max(12,limAt(lg,T.simAlong)-2);const fr=T.simAlong/lg.length;if(fr>.28&&fr<.31)m+=8;
+ const waiting=(T.park.asked&&!T.park.done)||(T.pp.asked&&!T.pp.done),now=Date.now(),es=now>T.estopUntil-21000&&now<T.estopUntil-14000;
+ const v=waiting||es?0:m/2.237;T.simAlong=Math.min(lg.length,T.simAlong+v*T.sim);const p=pointAt(lg.pts,lg.cum,T.simAlong);onFix(p.p,v,p.h)}
+
+function appFault(f,p){if(T.s.mode==="sup")return;T.faults.push({...f,src:"App",ok:T.s.mode==="auto",t:Math.round(T.clock),id:Math.random().toString(36).slice(2,7)});broadcast()}
+
+async function reroute(p){if(T.rerouting)return;T.rerouting=true;const tg=[];if(T.signs.active)tg.push(T.route.signs.end);if(!T.park.asked)tg.push(T.route.park);tg.push(T.set.home);
+ const nl=makeLeg(T.D,[p,...tg]);if(T&&nl){T.leg=nl;T.idx=0;T.along=0;T.simAlong=0;T.announced.clear();T.rerouted=true;if(T.signs.active){T.s.wrong++;broadcast()}}
+ if(T){T.off=0;T.rerouting=false}}
+
+function onFix(p,mps,hd){if(!T||T.finished)return;const now=Date.now(),s=T.s,r=T.route;T.clock=(now-T.startedAt)/1000*(T.sim||1);const lg=T.leg;
+ const pr=project(lg.pts,lg.cum,p,T.idx);
+ if(pr.off>45&&!T.sim){if(++T.off>=3)reroute(p)}else{T.off=0;T.idx=pr.idx;T.along=Math.max(T.along,pr.along)}
+ if(mps<0)mps=T.prevT?dist(T.lastP||p,p)/Math.max(.5,(now-T.prevT)/1000):0;
+ const head=hd>=0?hd:pointAt(lg.pts,lg.cum,T.along).h;
+ tmap.car={p,h:head};tmap.c=p;tmap.rot=tmap.rot+(((head-tmap.rot+540)%360)-180)*.5;
+ tmap.done=T.along>0?slice(lg.pts,lg.cum,0,T.along):null;tmap.route=T.signs.active?null:slice(lg.pts,lg.cum,T.along,lg.length);tmap.draw();
+ const waitP=(T.park.asked&&!T.park.done)||(T.pp.asked&&!T.pp.done);
+ if(!T.signs.active&&!waitP&&now-lastSpoken>3500){const st=lg.steps.find(x=>x.at>T.along+5);
+  if(st){const d=st.at-T.along,k=String(st.at);
+   if(d<260&&d>110&&!T.announced.has("f"+k)){T.announced.add("f"+k);say(`In ${Math.round(d/50)*50} metres, ${st.text}.`)}
+   else if(d<=55&&!T.announced.has("n"+k)){T.announced.add("n"+k);T.announced.add("f"+k);say(st.text[0].toUpperCase()+st.text.slice(1)+".")}}}
+ if(!s.showAsked&&T.clock>=480&&!waitP&&!T.signs.active&&now-lastSpoken>6000){s.showAsked=true;say(SHOW[s.show]);broadcast()}
+ if(r.signs&&!T.signs.started&&!waitP&&((!T.rerouted&&T.along>=r.signs.from)||(T.rerouted&&T.clock>840))){T.signs.started=T.signs.active=true;s.signsOn=true;
+  tmap.route=null;tmap.markers=[{p:r.signs.end,c:"#d93025",r:12}];
+  say(`Now I'd like you to follow the signs to ${r.signs.place}, until I tell you otherwise.`);broadcast()}
+ if(r.signs&&T.signs.active&&dist(p,r.signs.end)<90){T.signs.active=false;s.signsOn=false;tmap.markers=[];say(V.signsB);broadcast()}
+ {const sp=T.pp.list[T.pp.idx];
+  if(!T.pp.done&&!T.pp.asked&&sp){if(!waitP&&!T.signs.active&&((!T.rerouted&&T.along>=sp.at-25&&T.along<sp.at+400)||dist(p,sp.pt)<35)){T.pp.asked=true;s.ppAsked=true;s.ppStreet=sp.street;say(V.pp);broadcast()}
+   else if(!T.rerouted&&T.along>sp.at+400){T.pp.idx++;if(T.pp.idx>=T.pp.list.length){T.pp.done=true;s.ppRes="Missed – no spot reached";broadcast()}else{s.ppStreet=T.pp.list[T.pp.idx].street;broadcast()}}
+}}
+ if(!T.park.asked&&((!T.rerouted&&r.parkAt!=null&&T.along>=r.parkAt-30)||dist(p,r.parkPt)<60||dist(p,r.park)<60)){T.park.asked=true;s.parkAsked=true;say(r.man.startsWith("Reverse")?V.parkR:V.parkF);broadcast()}
+ if(T.park.done&&T.pp.done&&T.clock>600&&dist(p,lg.pts[lg.pts.length-1])<50&&T.along>lg.length*.8)finish();
+ if(s.stage==="drive"&&!waitP){const lim=limAt(lg,T.along),m=mps*2.237;
+  if(m>lim+3)T.sp++;else T.sp=0;
+  if(T.sp===Math.max(2,Math.round(5/Math.max(1,T.sim/2)))&&now>T.cool){T.cool=now+45000/(T.sim||1);appFault({sev:m>lim+10?"Serious":"Minor",cat:"Speed",why:`Speed ${Math.round(m)} mph in a ${lim} mph limit`,ev:"GPS"},p)}
+  const dec=(T.prevSpeed-mps)/Math.max(.5,(now-(T.prevT||now))/1000);
+  if(!T.sim&&T.prevSpeed>6&&dec>3.4&&now>T.estopUntil&&now>T.cool){T.cool=now+30000;appFault({sev:"Minor",cat:"Control",why:`Harsh braking from ${Math.round(T.prevSpeed*2.237)} mph`,ev:"GPS"},p)}
+  s.speed=Math.round(m);s.lim=lim;s.prog=+Math.min(1,T.along/lg.length).toFixed(3)}
+ T.prevSpeed=mps;T.prevT=now;T.lastP=p}
+
+async function finish(){if(!T||T.finished)return;T.finished=true;const s=T.s;try{navigator.geolocation.clearWatch(T.watch)}catch(e){}clearInterval(T.simT);clearInterval(T.beat);
+ if(s.stage==="drive")say(V.end);s.stage="debrief";s.clock=Math.round(T.clock||0);broadcast();lockScreen(false);
+ let url=null;if(T.rec&&T.rec.state!=="inactive"){await new Promise(res=>{T.rec.onstop=res;T.rec.stop()});url=URL.createObjectURL(new Blob(T.chunks,{type:T.rec.mimeType||"video/webm"}))}
+ try{T.stream&&T.stream.getTracks().forEach(t=>t.stop())}catch(e){}
+ try{document.exitFullscreen&&document.fullscreenElement&&document.exitFullscreen()}catch(e){}
+ $("#test").style.display="none";T.videoUrl=url;debrief(true)}
+
+/* ---------- debrief (both phones) ---------- */
+function resultOf(fl){const live=fl.filter(f=>!f.removed),mi=live.filter(f=>f.sev==="Minor").length,ma=live.length-mi;return{live,mi,ma,pass:mi<=15&&ma===0}}
+function debrief(isDriver,ss,fl){const s=isDriver?T.s:ss,faults=isDriver?T.faults:fl,R=resultOf(faults),sim=s.sim||1;
+ app.innerHTML=`<div class="lab">Mock test result · Route ${s.n}</div><div class="big" style="color:${R.pass?"#0f7a55":"#d93025"}">${R.pass?"PASS":"FAIL"}</div>
+ <p class="mut">${R.mi} minor${R.mi===1?"":"s"} (15 allowed) · ${R.ma} serious or dangerous${R.pass?"":" – a test is failed with more than 15 minors or any serious or dangerous fault"}.</p>
+ ${isDriver?(T.videoUrl?`<video id="vid" src="${T.videoUrl}" controls playsinline></video>${window.MDNative?`<p class="mut">The video stays here until you tap Finish.</p>`:`<a class="btn alt" style="text-align:center;text-decoration:none" href="${T.videoUrl}" download="mockdrive-route${s.n}.webm">Save the video</a>`}`:`<div class="card">No video was recorded.</div>`):`<p class="mut">Videos of each fault are on the driver's phone.</p>`}
+ <h2>Faults</h2>${R.live.length?R.live.map((f,i)=>`<button class="card" data-t="${f.t}" style="display:flex;gap:10px"><span class="dot" style="background:${COL[f.sev]}">${i+1}</span><span style="flex:1"><b>${f.sev}${f.cat?" · "+esc(f.cat):""}</b>${f.why?`<br>${esc(f.why)}`:""}<br><span class="mut">${mmss(f.t)} · ${f.src==="App"?(f.ch?"app, changed by supervisor":"decided by the app"):"marked by supervisor"}${isDriver&&T.videoUrl?" · tap to watch":""}</span></span></button>`).join(""):`<div class="card">No faults marked.</div>`}
+ <div class="card"><b>Tell me</b><div class="mut">${esc(TELL[s.tell][0])}</div><div>${s.ans==null?"No answer recorded":s.opts[s.ans]===s.tell?"✓ Correct":"✗ Not correct"} – ${esc(TELL[s.tell][1])}</div>
+ <div style="margin-top:8px"><b>Show me:</b> ${esc(s.showRes||"not marked")}</div>${s.ppOn?`<div><b>Parallel park:</b> ${esc(s.ppRes||"not marked")}${s.ppSkips?` (${s.ppSkips} spot${s.ppSkips>1?"s":""} skipped)`:""}</div>`:""}${s.bayOn!==false?`<div><b>${s.man}:</b> ${esc(s.parkRes||"not marked")}</div>`:""}${s.signsPlace?`<div><b>Follow the signs:</b> ${s.wrong} wrong turn${s.wrong===1?"":"s"}</div>`:""}</div>
+ <button class="btn" id="fin">Finish</button>`;
+ $("#fin").onclick=()=>{if(isDriver&&T&&T.videoUrl&&!confirmLeave())return;home()};
+ app.onclick=e=>{const b=e.target.closest("[data-t]");const v=$("#vid");if(b&&v){v.currentTime=Math.max(0,+b.dataset.t/sim-6);v.play()}};
+ window.scrollTo(0,0)}
+let leaveArmed=false;function confirmLeave(){if(leaveArmed)return true;leaveArmed=true;$("#fin").textContent="Tap again – the video will be lost unless saved";setTimeout(()=>leaveArmed=false,4000);return false}
+
+/* ---------- supervisor ---------- */
+let SV=null;
+function supJoin(){app.innerHTML=`<div class="lab">Supervisor</div><h2>Enter the code shown on the driver's phone</h2>
+ <input class="inp" id="cd" inputmode="numeric" maxlength="6" placeholder="000000" style="font-size:32px;letter-spacing:8px;text-align:center;font-weight:800">
+ <p id="jm" class="mut"></p><button class="btn" id="jn">Connect</button><button class="btn alt" id="bk">Back</button>`;
+ $("#bk").onclick=home;$("#jn").onclick=()=>{const code=$("#cd").value.replace(/\D/g,"");if(code.length!==6){$("#jm").textContent="The code has 6 digits.";return}
+  SV={code,s:null,fl:[],cat:null,bus:null};SV.bus=makeBus(code,m=>{if(m.t==="state"){SV.s=m.s;SV.fl=m.fl||[];supRender()}});
+  $("#jm").innerHTML=`<span class="spin"></span>Connecting…`;const ping=()=>{if(SV&&!SV.s){SV.bus.send({t:"join"});setTimeout(ping,4000)}};setTimeout(ping,800);
+  clearInterval(SV.tick);SV.tick=setInterval(()=>{if(SV&&SV.s&&SV.s.stage==="drive"){const e=$("#clk");if(e)e.textContent=mmss(TEST_S-(Date.now()-SV.s.startedAt)/1000*(SV.s.sim||1))}},1000)}}
+const cmd=(c,v,extra)=>{SV.bus.send({t:"cmd",c,v,...extra})};
+function supRender(){const s=SV.s,R=resultOf(SV.fl);
+ if(s.stage==="debrief")return debrief(false,s,SV.fl);
+ if(s.stage==="lobby"){app.innerHTML=`<div class="lab">Connected · test ${s.code}</div><h2>${esc(s.centre)} · Route ${s.n}</h2>
+  <p class="mut">${s.miles} miles · ${[s.ppOn?"parallel park":"",s.bayOn!==false?s.man.toLowerCase():""].filter(Boolean).join(" + ")}${s.signsPlace?` · follow the signs to ${esc(s.signsPlace)}`:""}${s.estop?" · emergency stop":""}${s.sim?` · simulated drive ${s.sim}×`:""}</p>
+  <h2>Who marks faults?</h2>${[["app","App decides, I can change it (recommended)"],["auto","App decides on its own"],["sup","I decide (app detection off)"]].map(([k,l])=>`<button class="card ${s.mode===k?"on":""}" data-mode="${k}">${l}</button>`).join("")}
+  <div class="card dark">Check the driver's phone is in its holder. From the next step its screen is locked and shows only the map.</div>
+  <button class="btn" id="tl">Ask the tell me question</button>`;
+  app.onclick=e=>{const b=e.target.closest("[data-mode]");if(b){s.mode=b.dataset.mode;cmd("mode",s.mode);supRender()}};$("#tl").onclick=()=>cmd("tell");return}
+ if(s.stage==="tell"){app.innerHTML=`<div class="lab">Before driving · Tell me</div><h2>${esc(TELL[s.tell][0])}</h2>
+  <p class="mut">The driver's phone reads this aloud. Tap the answer the driver gives – don't say if it's right.</p>
+  ${s.opts.map((o,i)=>`<button class="card ${s.ans===i?"on":""}" data-a="${i}" style="display:flex;gap:10px"><b style="color:#0f7a55">${"ABCD"[i]}</b><span>${esc(TELL[o][1])}</span></button>`).join("")}
+  <button class="btn" id="dr" ${s.ans==null?"disabled":""}>Start driving</button>`;
+  app.onclick=e=>{const b=e.target.closest("[data-a]");if(b){s.ans=+b.dataset.a;cmd("ans",s.ans);supRender()}};$("#dr").onclick=()=>cmd("drive");return}
+ // live
+ const rev=s.mode==="app"?SV.fl.filter(f=>f.src==="App"&&!f.ok&&!f.removed):[],q=rev[rev.length-1];
+ app.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:flex-end"><div><div class="lab">Route ${s.n} · ${esc(s.centre)}</div><div class="big" id="clk">${mmss(TEST_S-(Date.now()-s.startedAt)/1000*(s.sim||1))}</div></div>
+  <div style="text-align:right"><b style="color:${s.speed>s.lim+3?"#d93025":"inherit"}">${s.speed} mph</b><div class="mut">limit ${s.lim} · <span style="color:#d93025">●</span> REC</div></div></div>
+  <div class="bar"><div style="width:${Math.round(s.prog*100)}%"></div></div>
+  ${s.showAsked&&!s.showRes?`<div class="card dark"><div class="lab">Show me</div><div style="font-weight:700;margin:4px 0">${esc(SHOW[s.show])}</div><div class="row"><button class="btn" style="flex:1" data-sh="Done">Done</button><button class="btn alt" style="flex:1" data-sh="Not done">Not done</button></div></div>`:""}
+  ${s.ppAsked&&!s.ppRes?`<div class="card dark"><div class="lab">Manoeuvre · Parallel park · ${esc(s.ppStreet||"")}</div><div style="margin:4px 0">The route waits here until you tap one. If there's no parked car or it isn't safe, use the next spot.</div><div class="row"><button class="btn" style="flex:1" data-pp="Completed">Completed</button><button class="btn alt" style="flex:1" data-pp="Needed corrections">Corrections</button></div><button class="btn alt" data-pp="skip">Not suitable here – use the next spot</button></div>`:""}
+  ${s.parkAsked&&!s.parkRes&&s.bayOn!==false?`<div class="card dark"><div class="lab">Manoeuvre · ${s.man}</div><div style="margin:4px 0">The route waits here until you tap one.</div><div class="row"><button class="btn" style="flex:1" data-pk="Completed">Completed</button><button class="btn alt" style="flex:1" data-pk="Needed corrections">Corrections</button></div></div>`:""}
+  ${s.signsOn?`<div class="card dark"><div class="lab">Following the signs to ${esc(s.signsPlace)}</div><div>Route hidden on the driver's map. Wrong turns: ${s.wrong}</div></div>`:""}
+  ${s.estop?`<button class="btn alt" id="es">Do the emergency stop now</button><p class="mut" style="font-size:12px">Only on a quiet road with nothing close behind. The phone warns first, then says “Stop!” about 9 seconds later.</p>`:""}
+  ${q?`<div class="card" style="border-color:${COL[q.sev]}"><div class="lab" style="color:${COL[q.sev]}">App decided · ${q.sev}${rev.length>1?` (${rev.length} to check)`:""}</div><b>${esc(q.why)}</b><div class="mut">Seen by ${esc(q.ev)} · ${mmss(q.t)}</div>
+   <div class="row" style="margin-top:8px">${SEVS.map(v=>`<button class="chip" style="flex:1;border-color:${COL[v]};${q.sev===v?`background:${COL[v]};color:#fff`:""}" data-chg="${v}">${v}</button>`).join("")}</div>
+   <div class="row"><button class="btn alt" style="flex:1" data-rm="1">Not a fault</button><button class="btn" style="flex:1" data-ok="1">Agree</button></div></div>`:""}
+  <div class="lab" style="margin-top:12px">Add a fault · what was it? (optional)</div>
+  <div class="row" style="margin:8px 0">${CATS.map(c=>`<button class="pill ${SV.cat===c?"on":""}" data-cat="${c}">${c}</button>`).join("")}</div>
+  <div class="flt3">${SEVS.map(v=>`<button style="border-color:${COL[v]}" data-f="${v}"><b>${R.live.filter(f=>f.sev===v).length}</b>${v}</button>`).join("")}</div>
+  <button class="btn red" id="end">End the test</button>`;
+ app.onclick=e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+  if(d.sh){s.showRes=d.sh;cmd("showRes",d.sh);supRender()}
+  if(d.pk){s.parkRes=d.pk;cmd("parkRes",d.pk);supRender()}
+  if(d.pp){if(d.pp!=="skip")s.ppRes=d.pp;else s.ppAsked=false;cmd("ppRes",d.pp);supRender()}
+  if(b.id==="es"){cmd("estop");b.textContent="Emergency stop sent";b.disabled=true}
+  if(b.id==="end"){if(b.dataset.arm){cmd("end")}else{b.dataset.arm=1;b.textContent="Tap again to end the test"}}
+  if(d.cat){SV.cat=SV.cat===d.cat?null:d.cat;supRender()}
+  if(d.f){const f={sev:d.f,cat:SV.cat,src:"Supervisor",ok:true,t:Math.round((Date.now()-s.startedAt)/1000*(s.sim||1))};cmd("addFault",f);SV.fl.push({...f,id:"tmp"});SV.cat=null;supRender()}
+  if(q&&d.chg){cmd("editFault",{sev:d.chg,ok:true,ch:d.chg!==q.sev},{id:q.id});Object.assign(q,{sev:d.chg,ok:true});supRender()}
+  if(q&&d.rm){cmd("editFault",{removed:true,ok:true},{id:q.id});q.removed=true;supRender()}
+  if(q&&d.ok){cmd("editFault",{ok:true},{id:q.id});q.ok=true;supRender()}}}
+
+window.__onBack=()=>{if(T&&T.s&&(T.s.stage==="drive"||T.s.stage==="tell"))return "stay";if(app.querySelector("#bD"))return "exit";home();return "stay"};
+const BUILTIN_VER="0.9";
+async function seedOne(n){const b=BUILTIN[n];await idb.set("area2:"+n,b.D);await idb.set("plan3:"+n,b.set);store.set("centre:"+n,b.set.home)}
+async function seedBuiltin(){if(typeof BUILTIN==="undefined")return;const v=store.get("builtinVer");for(const n of Object.keys(BUILTIN)){if(v===BUILTIN_VER&&await idb.get("plan3:"+n)&&await idb.get("area2:"+n))continue;await seedOne(n)}store.set("builtinVer",BUILTIN_VER)}
+app.innerHTML=`<p class="mut" style="margin-top:40px"><span class="spin"></span>Loading the built-in maps…</p>`;
+seedBuiltin().catch(()=>{}).then(home);
+}
+</script></body></html>
