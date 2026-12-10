@@ -1,5 +1,5 @@
 MockDrive project files. Attach this zip to a new Claude chat to continue building.
-Current version: 0.9
+Current version: 0.10
 
 webapp/src.html          - the whole app (map engine, routing, driver + supervisor screens)
 webapp/webapp_build.mjs  - builds site/index.html (injects voice clips, centres, questions, built-in Edinburgh data)
@@ -11,7 +11,8 @@ apk/                     - Android wrapper (Java), icon, manifest
                            The signing key (mockdrive.keystore) is kept separately, not in this repository.
                            Put it in apk/ to build. Updates must be signed with the same key.
 tools/                   - how the built-in data was made from an OpenStreetMap .osm.pbf extract:
-                           python3 tools/extract.py Edinburgh.osm.pbf all.json
+                           python3 tools/extract.py Edinburgh.osm.pbf all.json   (roads, supermarkets, car park sizes,
+                                marked bays, traffic lights, crossings, STOP signs, schools, parks, water)
                            node tools/plan.mjs webapp/src.html all.json builtin.json
                            node tools/bg.mjs all.json builtin.json data/builtin_edinburgh.json
 
@@ -21,3 +22,12 @@ Built-in centres use no outside map servers. Other centres still download roads 
 Build: node --experimental-strip-types webapp/webapp_build.mjs  -> site/index.html
        copy site/index.html to apk/assets/index.html, then aapt (-J gen for R.java) / javac / dalvik-exchange / zipalign / apksigner.
 The APK loads the page from its assets at https://app.mockdrive.local/index.html.
+
+v0.10 (Dec 2026)
+- Marking follows the real driving test report (DL25): every item and sub-item, minor tally / S / D, ETA.
+- Wrong tell me or show me not done = 1 minor. Eyesight check before the test.
+- Same minor 3 times: supervisor is asked to upgrade to serious (or automatic / off).
+- Manoeuvres and the controlled stop are marked for control and observation.
+- Car parks: only large supermarkets with big car parks; "no marked bays" button swaps a car park.
+- Routes prefer traffic lights, pedestrian crossings and schools; app checks STOP signs and school-time speed.
+- Clearer audio: levelled clips, chime before each instruction, "repeat last instruction" button.

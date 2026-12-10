@@ -47,7 +47,7 @@ public class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
-        s.setUserAgentString(s.getUserAgentString() + " MockDrive/0.9 (learner driving practice app)");
+        s.setUserAgentString(s.getUserAgentString() + " MockDrive/0.10 (learner driving practice app)");
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);

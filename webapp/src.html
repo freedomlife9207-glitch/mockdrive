@@ -43,6 +43,27 @@ h2{font-size:21px;line-height:1.2;margin:8px 0 6px}
 .code{font-size:54px;font-weight:900;letter-spacing:8px;text-align:center;margin:20px 0}
 .bar{height:6px;border-radius:3px;background:#dfe4df;overflow:hidden;margin:8px 0}.bar div{height:100%;background:#0f7a55}
 video{width:100%;border-radius:16px;background:#000;max-height:260px}
+.sheet{background:#fff;border-radius:16px;padding:2px 12px 6px;box-shadow:0 1px 6px rgba(0,0,0,.06)}
+.sheet.in{background:transparent;box-shadow:none;padding:0;margin:6px 0}
+.sgh{font-size:12px;font-weight:800;color:#0f7a55;text-transform:uppercase;letter-spacing:.3px;padding:12px 0 2px}
+.sr{display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid #eef1ee}
+.sheet.in .sr{border-color:rgba(255,255,255,.14)}
+.sr span{flex:1;font-size:15px;font-weight:600}
+.sr button{flex:none;width:50px;height:44px;border-radius:10px;border:2px solid #dfe4df;background:#fff;font-weight:900;font-size:17px;color:#13201a}
+.sr .m{border-color:#e0a400}.sr .m.on{background:#e0a400;color:#fff}
+.sr .s{border-color:#e8710a;color:#e8710a}.sr .s.on{background:#e8710a;color:#fff}
+.sr .d{border-color:#d93025;color:#d93025}.sr .d.on{background:#d93025;color:#fff}
+.tot{display:flex;gap:8px;margin:8px 0}.tot span{flex:1;background:#fff;border-radius:12px;padding:8px 12px;font-size:13px;color:#5b6b63;box-shadow:0 1px 6px rgba(0,0,0,.06)}.tot b{display:block;font-size:24px;color:#13201a}
+table.dl{width:100%;border-collapse:collapse;background:#fff;border-radius:14px;overflow:hidden;font-size:14px;box-shadow:0 1px 6px rgba(0,0,0,.06);margin:6px 0}
+table.dl td,table.dl th{padding:7px 9px;border-bottom:1px solid #eef1ee;text-align:left}
+table.dl td:nth-child(n+2),table.dl th:nth-child(n+2){text-align:center;width:54px;font-weight:800}
+table.dl td:nth-child(2){width:96px;text-align:left}
+table.dl tr.gh td{background:#f0f4f1;font-size:12px;font-weight:800;color:#0f7a55;text-transform:uppercase;letter-spacing:.3px}
+table.dl tr.hit td{font-weight:700}table.dl tr.hit td:nth-child(3){color:#e8710a}table.dl tr.hit td:nth-child(4){color:#d93025}
+.tally{color:#e0a400;letter-spacing:1px}
+details{margin:6px 0}summary{font-weight:700;color:#0f7a55;padding:8px 4px;cursor:pointer}
+.dock{position:fixed;left:0;right:0;bottom:0;max-height:64vh;overflow:auto;padding:14px 12px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(rgba(246,247,244,0),rgba(246,247,244,.97) 16px);z-index:5}
+.dock>.card{max-width:536px;margin:6px auto;box-shadow:0 6px 22px rgba(0,0,0,.25)}
 .dot{flex:none;width:24px;height:24px;border-radius:50%;color:#fff;font-size:12px;font-weight:800;display:grid;place-items:center}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
@@ -57,7 +78,9 @@ video{width:100%;border-radius:16px;background:#000;max-height:260px}
 const TELL=/*TELL*/;
 const SHOW=/*SHOW*/;
 const V=/*V*/;
-const SIGNS_ROUTES=[3,5,8,10],ESTOP_ROUTES=[2,6,9],CATS=["Mirrors","Signals","Speed","Junctions","Positioning","Control","Observation","Manoeuvre"];
+const SIGNS_ROUTES=[3,5,8,10],ESTOP_ROUTES=[2,6,9];
+const DL25=[["Eyesight",[""]],["Show me / tell me",[""]],["Controlled stop",["Promptness","Control"]],["Reverse / right",["Control","Observation"]],["Reverse park (road)",["Control","Observation"]],["Reverse park (car park)",["Control","Observation"]],["Forward park",["Control","Observation"]],["Precautions",[""]],["Control",["Accelerator","Clutch","Gears","Footbrake","Parking brake","Steering"]],["Ancillary controls",[""]],["Move off",["Safety","Control"]],["Use of mirrors",["Signalling","Change direction","Change speed"]],["Signals",["Necessary","Correctly","Timed"]],["Clearance / obstructions",[""]],["Response to signs / signals",["Traffic signs","Road markings","Traffic lights","Traffic controllers","Other road users"]],["Use of speed",[""]],["Following distance",[""]],["Progress",["Appropriate speed","Undue hesitation"]],["Junctions",["Approach speed","Observation","Turning right","Turning left","Cutting corners"]],["Judgement",["Overtaking","Meeting","Crossing"]],["Positioning",["Normal driving","Lane discipline"]],["Pedestrian crossings",[""]],["Position / normal stops",[""]],["Awareness / planning",[""]],["ETA",["Physical","Verbal"]]];
+const ITEM=(g,x)=>x?g+" – "+x:g,MAN_ITEM={"Reverse bay park":"Reverse park (car park)","Forward bay park":"Forward park"},SKIP_LIVE=new Set(["Eyesight","Show me / tell me","Controlled stop","ETA"]);
 const COL={Minor:"#e0a400",Serious:"#e8710a",Dangerous:"#d93025"},SEVS=["Minor","Serious","Dangerous"],TEST_S=2400;
 OVERPASS="https://overpass-api.de/api/interpreter",NOMI="https://nominatim.openstreetmap.org",PC="https://api.postcodes.io";
 const $=s=>document.querySelector(s),app=$("#app");
@@ -113,26 +136,63 @@ async function downloadArea(home,say){const [la,lo]=home;
   const els=await overpass(`[out:json][timeout:90];(way["highway"~"^(trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential|living_street)$"](${bb});way["highway"="service"]["service"~"^(parking_aisle)$"](${bb});way["highway"="service"][!"service"]["access"!~"^(private|no)$"](${bb}););out body geom qt;`,m=>say(`Part ${part} of 4: ${m}`));
   for(const x of els)if(!seen.has(x.id)){seen.add(x.id);rw.push(x)}}
  say("Finding supermarket car parks and places…");
- const ps=await overpass(`[out:json][timeout:60];(nwr["shop"="supermarket"](around:4500,${la},${lo});nwr["amenity"="parking"](around:4500,${la},${lo});node["place"~"^(city|town|village|suburb)$"](around:15000,${la},${lo}););out center tags 400;`);
+ const ps=await overpass(`[out:json][timeout:60];(node["shop"="supermarket"](around:4500,${la},${lo});relation["shop"="supermarket"](around:4500,${la},${lo});node["amenity"="parking"](around:4500,${la},${lo});node["place"~"^(city|town|village|suburb)$"](around:15000,${la},${lo}););out center tags 600;`);
+ say("Checking car park sizes and marked bays…");
+ let pk=[];try{pk=await overpass(`[out:json][timeout:90];(way["amenity"="parking"](around:4500,${la},${lo});way["shop"="supermarket"](around:4500,${la},${lo}););out geom tags;way["amenity"="parking_space"](around:4500,${la},${lo});out center;`)}catch(e){}
+ say("Finding traffic lights, crossings and schools…");
+ const BB=`${(la-dLa).toFixed(5)},${(lo-dLo).toFixed(5)},${(la+dLa).toFixed(5)},${(lo+dLo).toFixed(5)}`;
+ let fe=[];try{fe=await overpass(`[out:json][timeout:60];(node["highway"~"^(traffic_signals|crossing|stop)$"](${BB});nwr["amenity"="school"](${BB}););out center tags;`)}catch(e){}
  const ways=[];
  for(const w of rw){const t=w.tags||{},k=CLS[t.highway];if(!k||!w.geometry||!w.nodes)continue;if(/^(no|private)$/.test(t.access||"")||/^(no|private)$/.test(t.motor_vehicle||""))continue;
   const rb=/roundabout|circular/.test(t.junction||"");let o=/^(yes|1|true)$/.test(t.oneway||"")?1:t.oneway==="-1"?-1:0;if(rb&&t.oneway!=="no")o=1;
   const def=k===1?50:30;ways.push({k,n:t.name||"",r:t.ref||"",s:mph(t.maxspeed)||def,o,rb:rb?1:0,ids:w.nodes,g:w.geometry.map(q=>[+q.lat.toFixed(6),+q.lon.toFixed(6)])})}
  if(ways.length<50)throw new Error("Couldn't get road data for this area. Check your connection and try again.");
- const shops=ps.filter(e=>e.tags&&e.tags.shop==="supermarket").map(e=>({p:ctr(e),name:e.tags.name||e.tags.brand||"Supermarket"}));
- const parks=ps.filter(e=>e.tags&&e.tags.amenity==="parking"&&e.tags.access!=="private").map(ctr);
- let cps=shops.map(s=>{const n=parks.map(p=>({p,d:dist(p,s.p)})).sort((a,b)=>a.d-b.d)[0];return n&&n.d<200?{p:n.p,name:s.name}:null}).filter(Boolean).filter(c=>dist(c.p,home)>600&&dist(c.p,home)<4500);
- if(!cps.length)cps=shops.filter(s=>dist(s.p,home)>600);
+ const cps=pickCarParks(home,ps,pk);
  const places=ps.filter(e=>e.tags&&e.tags.place&&e.tags.name).map(e=>({p:ctr(e),name:e.tags.name}));
- return {home,ways,cps,places,made:Date.now()}}
+ const feat={sig:[],cross:[],stop:[],sch:[]};
+ for(const e of fe){const t=e.tags||{};
+  if(e.type==="node"&&t.highway==="traffic_signals")feat.sig.push(e.id);
+  else if(e.type==="node"&&t.highway==="crossing"&&!/^(unmarked|no|informal)$/.test(t.crossing||""))feat.cross.push(e.id);
+  else if(e.type==="node"&&t.highway==="stop")feat.stop.push(e.id);
+  else if(t.amenity==="school"){const c=ctr(e);if(c&&c[0])feat.sch.push([+c[0].toFixed(6),+c[1].toFixed(6),t.name||""])}}
+ return {home,ways,cps,places,feat,made:Date.now()}}
+
+/* --- supermarket car parks: big enough to have marked bays --- */
+const BIG_SHOP=/tesco|asda|sainsbury|morrisons|aldi|lidl|waitrose|m&s|marks|farmfoods|iceland/i,SMALL_SHOP=/convenience|mini ?market|spar\b|nisa|londis|one ?stop|day-?today|costcutter|keystore|budgens|best-?one|family shopper|premier|food centre|foods?\b|co-?op food|scotmid/i;
+function isSmallShop(n){return /express|\blocal\b|metro|little waitrose/i.test(n)||(!BIG_SHOP.test(n)&&SMALL_SHOP.test(n))}
+function cpText(c){if(!c||c.q==null)return "";return c.q===2?`large car park${c.bays?` · ${c.bays} marked bays on the map`:""}`:c.q===1?`medium car park${c.bays?` · ${c.bays} marked bays on the map`:""}`:"car park size unknown – check it has marked bays"}
+function pickCarParks(home,ps,pk){
+ const cen=g=>[g.reduce((a,q)=>a+q.lat,0)/g.length,g.reduce((a,q)=>a+q.lon,0)/g.length];
+ const areaM=g=>{if(!g||g.length<4)return 0;const la0=g[0].lat,lo0=g[0].lon,c=Math.cos(rad(la0))*111320;let s=0;for(let i=0;i<g.length-1;i++){const x1=(g[i].lon-lo0)*c,y1=(g[i].lat-la0)*110540,x2=(g[i+1].lon-lo0)*c,y2=(g[i+1].lat-la0)*110540;s+=x1*y2-x2*y1}return Math.abs(s/2)};
+ const inPoly=(p,g)=>{let ins=false;for(let i=0,j=g.length-1;i<g.length;j=i++){const a=g[i],b=g[j];if(((a.lat>p[0])!==(b.lat>p[0]))&&(p[1]<(b.lon-a.lon)*(p[0]-a.lat)/(b.lat-a.lat)+a.lon))ins=!ins}return ins};
+ const okAcc=t=>!/^(private|no)$/.test(t.access||"");
+ const spaces=pk.filter(e=>e.tags&&e.tags.amenity==="parking_space").map(ctr).filter(q=>q[0]);
+ const parks=[];
+ for(const e of pk)if(e.tags&&e.tags.amenity==="parking"&&e.geometry&&e.geometry.length>3&&okAcc(e.tags)){const g=e.geometry;let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const q of g){a=Math.min(a,q.lat);b=Math.min(b,q.lon);c=Math.max(c,q.lat);d=Math.max(d,q.lon)}
+  const bays=spaces.filter(q=>q[0]>=a&&q[0]<=c&&q[1]>=b&&q[1]<=d&&inPoly(q,g)).length;parks.push({p:cen(g),g,area:areaM(g),cap:parseInt(e.tags.capacity)||0,bays})}
+ for(const e of ps)if(e.tags&&e.tags.amenity==="parking"&&okAcc(e.tags))parks.push({p:ctr(e),area:0,cap:parseInt(e.tags.capacity)||0,bays:0});
+ const shops=[...ps.filter(e=>e.tags&&e.tags.shop==="supermarket").map(e=>({p:ctr(e),name:e.tags.name||e.tags.brand||"Supermarket",sa:0})),
+  ...pk.filter(e=>e.tags&&e.tags.shop==="supermarket"&&e.geometry).map(e=>({p:cen(e.geometry),name:e.tags.name||e.tags.brand||"Supermarket",sa:areaM(e.geometry)}))];
+ const gap=(k,p)=>{let d=dist(k.p,p);if(k.g){if(inPoly(p,k.g))return 0;for(const q of k.g)d=Math.min(d,dist([q.lat,q.lon],p))}return d};
+ let cps=[];
+ for(const s of shops){if(isSmallShop(s.name))continue;const near=parks.map(k=>({k,d:gap(k,s.p)})).filter(x=>x.d<150);if(!near.length)continue;
+  for(const x of near){const k=x.k;x.q=(k.area>=1500||k.cap>=30||k.bays>=12)?2:(k.area>=600||k.cap>=12||k.bays>=5||s.sa>=1500)?1:0}
+  near.sort((x,y)=>y.q-x.q||y.k.area-x.k.area||x.d-y.d);const b=near[0];
+  cps.push({p:b.k.p,name:s.name,q:b.q,area:Math.round(b.k.area),bays:b.k.bays,cap:b.k.cap})}
+ cps=cps.filter(c=>dist(c.p,home)>600&&dist(c.p,home)<4500);
+ const uniq=[];cps.sort((a,b)=>b.q-a.q||b.area-a.area).forEach(c=>{if(!uniq.some(u=>dist(u.p,c.p)<60))uniq.push(c)});
+ const good=uniq.filter(c=>c.q===2),ok=uniq.filter(c=>c.q>=1);
+ let out=good.length>=3?good:ok.length>=3?ok:uniq;
+ if(!out.length)out=shops.filter(s=>dist(s.p,home)>600&&dist(s.p,home)<4500).map(s=>({p:s.p,name:s.name,q:0}));
+ return out.map(c=>({...c,p:[+c.p[0].toFixed(6),+c.p[1].toFixed(6)]}))}
 
 /* --- graph + A* routing --- */
-function buildGraph(D){if(D._g)return D._g;const idx=new Map(),lat=[],lng=[],adj=[];const nid=(id,p)=>{let i=idx.get(id);if(i===undefined){i=lat.length;idx.set(id,i);lat.push(p[0]);lng.push(p[1]);adj.push([])}return i};
+function buildGraph(D){if(D._g)return D._g;const idx=new Map(),lat=[],lng=[],adj=[],oid=[];const nid=(id,p)=>{let i=idx.get(id);if(i===undefined){i=lat.length;idx.set(id,i);lat.push(p[0]);lng.push(p[1]);adj.push([]);oid.push(id)}return i};
  D.ways.forEach((w,wi)=>{const f=w.k===8?.35:w.k>=6?.85:1,v=Math.max(10,w.s)*.447*f;
   for(let i=0;i<w.ids.length-1;i++){const a=nid(w.ids[i],w.g[i]),b=nid(w.ids[i+1],w.g[i+1]),len=dist(w.g[i],w.g[i+1]),t=len/v+(w.k===8?3:0);
    if(w.o!==-1)adj[a].push({t:b,w:t,l:len,wi});if(w.o!==1)adj[b].push({t:a,w:t,l:len,wi})}});
  const G=.002,grid=new Map();for(let i=0;i<lat.length;i++){const k=Math.floor(lat[i]/G)+":"+Math.floor(lng[i]/G);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(i)}
- return D._g={lat,lng,adj,grid,G}}
+ return D._g={lat,lng,adj,grid,G,oid,idx}}
 function snap(D,p,allowService){const g=buildGraph(D);let best=-1,bd=1e9;const la=Math.floor(p[0]/g.G),lo=Math.floor(p[1]/g.G);
  for(let r=1;r<=3&&best<0;r++)for(let x=-r;x<=r;x++)for(let y=-r;y<=r;y++)for(const i of g.grid.get((la+x)+":"+(lo+y))||[]){const e=g.adj[i];if(!e.length)continue;if(!allowService&&e.every(q=>D.ways[q.wi].k===8))continue;const d=dist(p,[g.lat[i],g.lng[i]]);if(d<bd){bd=d;best=i}}
  return best}
@@ -161,7 +221,20 @@ function makeLeg(D,points){const g=buildGraph(D);let nodes=[],edges=[],secs=0;
   const dir=turn<0?"left":"right",nm=roadName(wo);
   steps.push({at:cum[i],text:at>150?"make a U-turn when it's safe":at<55?`bear ${dir}${nm?" onto "+nm:""}`:`turn ${dir}${nm?" onto "+nm:""}`})}
  const st=steps.filter((x,i)=>i===0||x.at-steps[i-1].at>20);
- return {pts,cum,steps:st,lim,wi:edges.map(e=>e.wi),deg:nodes.map(i=>g.adj[i].length),length:cum[cum.length-1],seconds:secs}}
+ return {pts,cum,steps:st,lim,wi:edges.map(e=>e.wi),deg:nodes.map(i=>g.adj[i].length),length:cum[cum.length-1],seconds:secs,feat:legFeat(D,g,nodes,pts,cum)}}
+/* --- what a route passes: traffic lights, pedestrian crossings, STOP signs (on the approach to a junction) and schools --- */
+function featIdx(D){if(D._f)return D._f;const F=D.feat||{};return D._f={sig:new Set(F.sig||[]),cross:new Set(F.cross||[]),stop:new Set(F.stop||[]),sch:F.sch||[]}}
+function legFeat(D,g,nodes,pts,cum){const F=featIdx(D),o={sig:[],cross:[],stop:[],sch:[]};if(!g.oid)return o;
+ const add=(a,v,gap)=>{if(!a.length||v-a[a.length-1]>gap)a.push(Math.round(v))};
+ for(let k=0;k<nodes.length;k++){const id=g.oid[nodes[k]];if(id==null)continue;
+  if(F.sig.has(id))add(o.sig,cum[k],80);
+  if(F.cross.has(id))add(o.cross,cum[k],30);
+  if(F.stop.has(id)&&g.adj[nodes[k]].length<=2){for(let j=k+1;j<nodes.length&&cum[j]-cum[k]<=35;j++)if(g.adj[nodes[j]].length>2){add(o.stop,cum[k],40);break}}}
+ if(F.sch.length){let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const p of pts){a=Math.min(a,p[0]);b=Math.min(b,p[1]);c=Math.max(c,p[0]);d=Math.max(d,p[1])}const m=.0012,m2=.002;
+  for(const sc of F.sch){if(sc[0]<a-m||sc[0]>c+m||sc[1]<b-m2||sc[1]>d+m2)continue;let bd=1e9,bi=0;for(let i=0;i<pts.length;i+=2){const q=dist(sc,pts[i]);if(q<bd){bd=q;bi=i}}
+   if(bd<120&&!o.sch.some(x=>Math.abs(x.at-cum[bi])<250))o.sch.push({at:Math.round(cum[bi]),name:sc[2]||""})}
+  o.sch.sort((x,y)=>x.at-y.at)}
+ return o}
 function limAt(leg,al){let i=1;while(i<leg.cum.length-1&&leg.cum[i]<al)i++;return leg.lim[i-1]||30}
 
 /* --- parallel park spots: quiet, straight residential streets away from junctions --- */
@@ -181,18 +254,30 @@ function findPP(D,leg,parkAt,signs){if(!leg.wi)return [];const L=leg.length,c=le
  return out}
 
 /* --- plan 10 routes from the downloaded data --- */
-async function planRoutes(centre,D,say){const home=D.home,cps=D.cps;if(!cps.length)throw new Error("No supermarket car parks found near this test centre.");
+async function planRoutes(centre,D,say){const home=D.home,bad=store.get("badcp:"+centre)||[];
+ let cps=(D.cps||[]).filter(c=>!bad.some(b=>dist(b,c.p)<60));if(!cps.length)cps=D.cps||[];
+ if(!cps.length)throw new Error("No supermarket car parks found near this test centre.");
+ const g=buildGraph(D),F=featIdx(D);
+ const onRoad=p=>{const i=snap(D,p,false);return i<0?null:[g.lat[i],g.lng[i]]};
+ const sigPts=[...F.sig].map(id=>g.idx.get(id)).filter(i=>i!==undefined).map(i=>[g.lat[i],g.lng[i]]),schPts=F.sch.map(x=>[x[0],x[1]]);
+ const score=l=>{const f=l.feat,m=l.seconds/60+4;return (f.sig.length?4:0)+Math.min(f.sig.length,4)+(f.sch.length?3:0)+Math.min(f.cross.length,4)*.5+(f.stop.length?1:0)-Math.abs(m-36)*.08};
  const R=rng(hash(centre)),routes=[];
+ const pick=(arr,from,lo,hi)=>{const c=arr.filter(p=>{const d=dist(p,from);return d>lo&&d<hi});return c.length?c[Math.floor(R()*c.length)]:null};
  for(let n=1;n<=10;n++){say(`Planning route ${n} of 10…`);await sleep(30);const cp=cps[(n-1)%cps.length];let sc=1,leg=null;
   const b1=R()*360,d1=1400+R()*1200,turn=110+R()*140,d2=1200+R()*1200;
-  for(let t=0;t<5;t++){const w1=offset(home,b1,Math.min(4800,d1*sc)),w2=offset(cp.p,(bearing(home,cp.p)+turn)%360,Math.min(4000,d2*sc));const l=makeLeg(D,[home,w1,cp.p,w2,home]);if(!l){sc*=.85;continue}leg=l;const mins=l.seconds/60+4;if(mins<30)sc*=1.3;else if(mins>42)sc*=.78;else break}
+  let w1b=null,w2b=null;
+  for(let t=0;t<5;t++){const w1=offset(home,b1,Math.min(4800,d1*sc)),w2=offset(cp.p,(bearing(home,cp.p)+turn)%360,Math.min(4000,d2*sc));const l=makeLeg(D,[home,w1,cp.p,w2,home]);if(!l){sc*=.85;continue}leg=l;w1b=w1;w2b=w2;const mins=l.seconds/60+4;if(mins<30)sc*=1.3;else if(mins>42)sc*=.78;else break}
   if(!leg)continue;
+  {const s1=pick(sigPts,home,900,3200),s2=pick(sigPts,cp.p,700,3000),k1=pick(schPts,cp.p,600,3000),k2=pick(schPts,home,800,3200),tries=[];
+   const r1=k1&&onRoad(k1),r2=k2&&onRoad(k2);
+   if(s1)tries.push([home,s1,cp.p,w2b,home]);if(r1)tries.push([home,s1||w1b,cp.p,r1,home]);if(r2&&s2)tries.push([home,r2,cp.p,s2,home]);
+   let bs=score(leg);for(const pts of tries){const l=makeLeg(D,pts);if(!l)continue;const m=l.seconds/60+4;if(m<29||m>44)continue;const v=score(l);if(v>bs){leg=l;bs=v}}}
   const parkAt=project(leg.pts,leg.cum,cp.p,0,leg.pts.length).along;let signs=null;
   if(SIGNS_ROUTES.includes(n)){const from=leg.length*.35,to=Math.min(parkAt-500,leg.length*.62);
    if(to-from>1200){const a=pointAt(leg.pts,leg.cum,from).p,e=pointAt(leg.pts,leg.cum,to).p,brg=bearing(a,e),far=dist(a,e);
-    const pl=D.places.filter(p=>dist(a,p.p)>far*.8&&adiff(bearing(a,p.p),brg)<50).sort((x,y)=>adiff(bearing(a,x.p),brg)-adiff(bearing(a,y.p),brg))[0];
+    const pl=D.places.filter(p=>{const d=dist(a,p.p);return d>far*.8&&d<Math.max(far*2.5,3500)&&adiff(bearing(a,p.p),brg)<50}).sort((x,y)=>(adiff(bearing(a,x.p),brg)+dist(a,x.p)/150)-(adiff(bearing(a,y.p),brg)+dist(a,y.p)/150))[0];
     signs={from,to,end:e,place:pl?pl.name:"the town centre"}}}
-  routes.push({n,leg,pp:findPP(D,leg,parkAt,signs),park:cp.p,parkPt:pointAt(leg.pts,leg.cum,parkAt).p,cpName:cp.name,man:n%2?"Reverse bay park":"Forward bay park",signs,estop:ESTOP_ROUTES.includes(n)})}
+  routes.push({n,leg,pp:findPP(D,leg,parkAt,signs),park:cp.p,parkPt:pointAt(leg.pts,leg.cum,parkAt).p,cpName:cp.name,cpq:{q:cp.q,area:cp.area,bays:cp.bays,cap:cp.cap},man:n%2?"Reverse bay park":"Forward bay park",signs,estop:ESTOP_ROUTES.includes(n)})}
  if(!routes.length)throw new Error("Couldn't plan routes on these roads. Try moving the pin onto a road.");
  return {centre,home,routes}}
 
@@ -255,11 +340,14 @@ function MDMap(cv,D,opts={}){const M={cv,D,c:[...D.home],s:.25,rot:0,anchorY:.5,
 const aud=new Audio();let ttsVoice=null;
 function pickVoice(){try{const v=speechSynthesis.getVoices().filter(x=>/en[-_]GB/i.test(x.lang));ttsVoice=v.find(x=>/natural|enhanced|neural|premium|google/i.test(x.name))||v[0]||null}catch(e){}}
 try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
-function unlockAudio(){try{aud.src=CLIPS[V.thanks];aud.volume=0;const p=aud.play();if(p)p.then(()=>{aud.pause();aud.volume=1}).catch(()=>{});}catch(e){}try{speechSynthesis.speak(new SpeechSynthesisUtterance(""))}catch(e){}}
-let lastSpoken=0;
-function say(t){if(t===V.thanks&&Date.now()-lastSpoken<5000)return;lastSpoken=Date.now();try{window.__onSay&&window.__onSay(t)}catch(e){}try{aud.pause()}catch(e){}try{speechSynthesis.cancel()}catch(e){}
- if(CLIPS[t]){aud.src=CLIPS[t];aud.volume=1;aud.play().catch(()=>tts(t));return}tts(t)}
-function tts(t){if(window.MDNative){try{MDNative.speak(t.replace("light(s)","lights").replace("it/them","them"));return}catch(e){}}try{const u=new SpeechSynthesisUtterance(t.replace("light(s)","lights").replace("it/them","them"));u.lang="en-GB";if(ttsVoice)u.voice=ttsVoice;u.rate=.92;speechSynthesis.speak(u)}catch(e){}}
+function unlockAudio(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();AC.resume()}catch(e){}try{aud.src=CLIPS[V.thanks];aud.volume=0;const p=aud.play();if(p)p.then(()=>{aud.pause();aud.volume=1}).catch(()=>{});}catch(e){}try{speechSynthesis.speak(new SpeechSynthesisUtterance(""))}catch(e){}}
+let lastSpoken=0,lastText="",sayTok=0,AC=null;
+function chime(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume();const t0=AC.currentTime+.01;
+ [[880,0],[1175,.12]].forEach(([f,d])=>{const o=AC.createOscillator(),g=AC.createGain();o.type="sine";o.frequency.value=f;g.gain.setValueAtTime(0,t0+d);g.gain.linearRampToValueAtTime(.25,t0+d+.015);g.gain.exponentialRampToValueAtTime(.001,t0+d+.17);o.connect(g);g.connect(AC.destination);o.start(t0+d);o.stop(t0+d+.2)})}catch(e){}}
+function say(t,again){if(!again&&t===V.thanks&&Date.now()-lastSpoken<5000)return;lastSpoken=Date.now();if(t!==V.thanks)lastText=t;try{window.__onSay&&window.__onSay(t)}catch(e){}try{aud.pause()}catch(e){}try{speechSynthesis.cancel()}catch(e){}
+ const tok=++sayTok;chime();setTimeout(()=>{if(tok!==sayTok)return;if(CLIPS[t]){aud.src=CLIPS[t];aud.volume=1;aud.play().catch(()=>tts(t));return}tts(t)},330)}
+function sayAgain(){if(lastText)say(lastText,true)}
+function tts(t){if(window.MDNative){try{MDNative.speak(t.replace("light(s)","lights").replace("it/them","them"));return}catch(e){}}try{const u=new SpeechSynthesisUtterance(t.replace("light(s)","lights").replace("it/them","them"));u.lang="en-GB";if(ttsVoice)u.voice=ttsVoice;u.rate=.9;u.volume=1;speechSynthesis.speak(u)}catch(e){}}
 
 /* ================= link between phones (ntfy.sh, or BroadcastChannel for local testing) ================= */
 const ME=Math.random().toString(36).slice(2,8);
@@ -295,7 +383,7 @@ async function prepEdinburgh(){const box=$("#prepS");
  box.textContent="✓ Currie and Musselburgh are built into the app – 10 routes each, no download needed."}
 
 /* ---------- driver setup ---------- */
-const DS={centre:null,pin:null,set:null,D:null,n:1,sim:false,simX:5};window.__dbg={DS,get T(){return T}};
+const DS={centre:null,pin:null,set:null,D:null,n:1,sim:false,simX:5};window.__dbg={DS,get T(){return T},onFix:(...a)=>onFix(...a),pointAt:(...a)=>pointAt(...a),simStep:()=>simStep()};
 async function driverPick(){const r=await readyCentres();
  app.innerHTML=`<div class="lab">Step 1 · Test centre</div><h2>Where is your test?</h2>
  <input class="inp" id="q" placeholder="Search 304 test centres" autocomplete="off"><div id="list"></div><button class="btn alt" id="bk">Back</button>`;
@@ -331,7 +419,9 @@ function driverRoutes(){const r=DS.set.routes.find(x=>x.n===DS.n)||DS.set.routes
  pmap.route=r.leg.pts;pmap.done=null;pmap.markers=[{p:DS.set.home,c:"#d93025",label:"Test centre"},{p:r.park,c:"#1a73e8",label:r.cpName+" car park"}];if(r.signs)pmap.markers.push({p:r.signs.end,c:"#0b6b3a",r:8});pmap.fit(r.leg.pts);
  $("#act").innerHTML=`<div class="row">${DS.set.routes.map(x=>`<button class="chip ${x.n===r.n?"on":""}" data-n="${x.n}">${x.n}${x.signs?" ⇧":""}</button>`).join("")}</div>
  <div class="card"><b>Route ${r.n} · ${(r.leg.length/1609).toFixed(1)} miles · about ${Math.round(r.leg.seconds/60)+4} min</b>
- <div class="mut">${manText(r)}</div>${r.signs?`<div class="mut">Follow the signs to ${esc(r.signs.place)}</div>`:""}${r.estop?`<div class="mut">Emergency stop (the supervisor picks a safe moment)</div>`:""}</div>
+ <div class="mut">${manText(r)}</div>${r.signs?`<div class="mut">Follow the signs to ${esc(r.signs.place)}</div>`:""}${r.estop?`<div class="mut">Emergency stop (the supervisor picks a safe moment)</div>`:""}
+ ${r.cpq&&r.cpq.q!=null?`<div class="mut">${esc(r.cpName)}: ${cpText(r.cpq)}</div>`:""}${featText(r.leg.feat)?`<div class="mut">${featText(r.leg.feat)}</div>`:""}</div>
+ ${(store.get("badcp:"+DS.centre)||[]).length?`<div class="card" style="border-color:#e8710a">You flagged ${(store.get("badcp:"+DS.centre)||[]).length} car park${(store.get("badcp:"+DS.centre)||[]).length>1?"s":""} as having no marked bays.<button class="btn" id="rpl">Re-plan the routes without ${(store.get("badcp:"+DS.centre)||[]).length>1?"them":"it"}</button></div>`:""}
   <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Manoeuvres per test</b><span class="row"><button class="chip ${manCount===1?"on":""}" data-mc="1">1</button><button class="chip ${manCount===2?"on":""}" data-mc="2">2</button></span></div>
  <p class="mut" style="margin:-2px 4px 6px;font-size:13px">1 is like the real test. 2 adds a parallel park on every route for extra practice.</p>
  <label class="card" style="display:flex;gap:12px;align-items:center"><input type="checkbox" id="sim" ${DS.sim?"checked":""} style="width:24px;height:24px"><span><b>Simulate the drive</b><br><span class="mut">For trying it at home – the car moves by itself.</span></span></label>
@@ -339,7 +429,9 @@ function driverRoutes(){const r=DS.set.routes.find(x=>x.n===DS.n)||DS.set.routes
  <button class="btn" id="go">Start – connect the supervisor</button><button class="btn alt" id="rp">${typeof BUILTIN!=="undefined"&&BUILTIN[DS.centre]?"Reset to the built-in routes":"Download the roads again"}</button><button class="btn alt" id="bk">Back</button>`;
  $("#act").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.n){DS.n=+b.dataset.n;driverRoutes()}if(b.dataset.x){DS.simX=+b.dataset.x;driverRoutes()}if(b.dataset.mc){manCount=+b.dataset.mc;store.set("manCount",manCount);driverRoutes()}};
  $("#sim").onchange=e=>{DS.sim=e.target.checked;$("#simx").style.display=DS.sim?"":"none"};
- $("#rp").onclick=async()=>{if(typeof BUILTIN!=="undefined"&&BUILTIN[DS.centre]){await seedOne(DS.centre);return driverPin(DS.centre)}await idb.set("plan3:"+DS.centre,null);await idb.set("area2:"+DS.centre,null);driverPin(DS.centre)};$("#bk").onclick=driverPick;$("#go").onclick=()=>driverStart(r)}
+ $("#rp").onclick=async()=>{if(typeof BUILTIN!=="undefined"&&BUILTIN[DS.centre]){await seedOne(DS.centre);return driverPin(DS.centre)}await idb.set("plan3:"+DS.centre,null);await idb.set("area2:"+DS.centre,null);driverPin(DS.centre)};$("#bk").onclick=driverPick;$("#go").onclick=()=>driverStart(r);
+ const rpl=$("#rpl");if(rpl)rpl.onclick=async()=>{$("#act").innerHTML=`<p><span class="spin"></span><span id="st">Planning…</span></p>`;try{DS.set=await planRoutes(DS.centre,DS.D,m=>{const e=$("#st");if(e)e.textContent=m});await idb.set("plan3:"+DS.centre,DS.set);DS.n=DS.set.routes[0].n}catch(e){}driverRoutes()}}
+function featText(f){if(!f)return "";const a=[];if(f.sig.length)a.push(`${f.sig.length} set${f.sig.length>1?"s":""} of traffic lights`);if(f.cross.length)a.push(`${f.cross.length} pedestrian crossing${f.cross.length>1?"s":""}`);if(f.stop.length)a.push(`${f.stop.length} STOP sign${f.stop.length>1?"s":""}`);if(f.sch.length)a.push(`${f.sch.length>1?f.sch.length+" schools":"a school"}`);return a.length?"Passes "+a.join(", "):""}
 
 /* ---------- driver test ---------- */
 let T=null;
@@ -350,9 +442,10 @@ async function driverStart(route){unlockAudio();if(route.parkAt==null)route.park
  while(opts.length<4){const k=Math.floor(Math.random()*TELL.length);if(!opts.includes(k)&&TELL[k][1]!==TELL[tell][1])opts.push(k)}opts.sort(()=>Math.random()-.5);
  T={code,route,leg:route.leg,set:DS.set,D:DS.D,sim:DS.sim?DS.simX:0,
   s:{code,stage:"lobby",mode:"app",sup:false,centre:DS.centre,n:route.n,man:route.man,signsPlace:route.signs?route.signs.place:null,ppOn:manPlan(route).pp,bayOn:manPlan(route).bay,ppStreet:manPlan(route).pp?route.pp[0].street:null,ppAsked:false,ppRes:null,ppSkips:0,estop:route.estop,miles:+(route.leg.length/1609).toFixed(1),
-   tell,opts,ans:null,show:Math.floor(Math.random()*SHOW.length),showAsked:false,showRes:null,parkAsked:false,parkRes:null,signsOn:false,wrong:0,startedAt:null,clock:0,speed:0,lim:30,prog:0,sim:DS.sim?DS.simX:0},
+   tell,opts,ans:null,show:Math.floor(Math.random()*SHOW.length),showAsked:false,showRes:null,parkAsked:false,parkRes:null,signsOn:false,wrong:0,startedAt:null,clock:0,speed:0,lim:30,prog:0,sim:DS.sim?DS.simX:0,
+   eye:null,habit:"ask",estopDone:false,estopRes:null,cpName:route.cpName,feat:route.leg.feat?{sig:route.leg.feat.sig.length,cross:route.leg.feat.cross.length,stop:route.leg.feat.stop.length,sch:route.leg.feat.sch.length}:null},
   faults:[],idx:0,along:0,off:0,rerouted:false,rerouting:false,announced:new Set(),signs:{started:false,active:false},park:{asked:false,done:false},pp:{idx:0,asked:false,done:!manPlan(route).pp,list:route.pp||[]},showThanked:false,estopN:0,estopUntil:0,
-  prevSpeed:0,prevT:0,sp:0,cool:0,finished:false,simAlong:0,lastBeat:0};
+  prevSpeed:0,prevT:0,sp:0,cool:0,coolS:0,stopMin:{},simStop:new Set(),finished:false,simAlong:0,lastBeat:0};
  // permissions now, while the driver can still touch the phone
  try{T.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false})}catch(e){T.stream=null}
  if(!T.sim)navigator.geolocation.getCurrentPosition(()=>{},()=>{},{enableHighAccuracy:true});
@@ -364,7 +457,9 @@ async function driverStart(route){unlockAudio();if(route.parkAt==null)route.park
  <p class="mut">Then mount this phone in the holder with the back camera facing the road, and plug it in. Once the test starts this screen shows only the map and ignores touches.</p>
  <button class="btn alt" id="cx">Cancel</button>`;$("#cx").onclick=home}
 
-function broadcast(){if(!T)return;T.bus.send({t:"state",s:T.s,fl:T.faults.slice(-28)})}
+function broadcast(){if(!T)return;T.bus.send({t:"state",s:T.s,fl:T.faults.slice(-150)})}
+function flagCp(centre,p){const k="badcp:"+centre,a=store.get(k)||[];if(!a.some(b=>dist(b,p)<60))a.push(p);store.set(k,a)}
+function schoolTime(){const d=new Date(),w=d.getDay(),t=d.getHours()*60+d.getMinutes();return w>0&&w<6&&((t>=480&&t<=570)||(t>=870&&t<=975))}
 function driverMsg(m){if(!T)return;const s=T.s;
  if(m.t==="join"){if(!s.sup){s.sup=true;openTestView()}broadcast();return}
  if(m.t!=="cmd")return;const c=m.c;
@@ -375,7 +470,12 @@ function driverMsg(m){if(!T)return;const s=T.s;
  if(c==="showRes"){s.showRes=m.v;if(!T.showThanked){T.showThanked=true;say(V.thanks)}}
  if(c==="ppRes"&&T.pp.asked&&!T.pp.done){if(m.v==="skip"){s.ppSkips++;T.pp.idx++;T.pp.asked=false;s.ppAsked=false;if(T.pp.idx>=T.pp.list.length){T.pp.done=true;s.ppRes="Skipped – no suitable spot"}else{s.ppStreet=T.pp.list[T.pp.idx].street}say(V.ppskip)}else{T.pp.done=true;s.ppRes=m.v;say(V.ppdone)}}
  if(c==="parkRes"&&T.park.asked&&!T.park.done){s.parkRes=m.v;T.park.done=true;say(V.parkdone)}
- if(c==="estop"&&s.stage==="drive"&&Date.now()>T.estopUntil){T.estopUntil=Date.now()+30000;say(V.estopA);setTimeout(()=>T&&say(V.estopB),9000);setTimeout(()=>T&&say(V.moveoff),17000)}
+ if(c==="eye")s.eye=m.v;
+ if(c==="habit")s.habit=m.v;
+ if(c==="repeat")sayAgain();
+ if(c==="badcp"&&T.park.asked&&!T.park.done){s.parkRes="Skipped – no marked bays here";T.park.done=true;flagCp(s.centre,T.route.park);say(V.parkdone)}
+ if(c==="estopRes")s.estopRes=m.v;
+ if(c==="estop"&&s.stage==="drive"&&Date.now()>T.estopUntil){s.estopDone=true;T.estopUntil=Date.now()+30000;say(V.estopA);setTimeout(()=>T&&say(V.estopB),9000);setTimeout(()=>T&&say(V.moveoff),17000)}
  if(c==="end")finish();
  if(c==="addFault")T.faults.push({...m.v,id:Math.random().toString(36).slice(2,7)});
  if(c==="editFault"){const f=T.faults.find(x=>x.id===m.id);if(f)Object.assign(f,m.v)}
@@ -406,12 +506,15 @@ function startDrive(){const s=T.s;s.startedAt=Date.now();T.startedAt=s.startedAt
 
 function simStep(){const lg=T.leg,here=pointAt(lg.pts,lg.cum,T.simAlong).p;let m=Math.max(12,limAt(lg,T.simAlong)-2);const fr=T.simAlong/lg.length;if(fr>.28&&fr<.31)m+=8;
  const waiting=(T.park.asked&&!T.park.done)||(T.pp.asked&&!T.pp.done),now=Date.now(),es=now>T.estopUntil-21000&&now<T.estopUntil-14000;
- const v=waiting||es?0:m/2.237;T.simAlong=Math.min(lg.length,T.simAlong+v*T.sim);const p=pointAt(lg.pts,lg.cum,T.simAlong);onFix(p.p,v,p.h)}
+ const v=waiting||es?0:m/2.237;let nx=Math.min(lg.length,T.simAlong+v*T.sim);
+ const stp=v>0&&lg.feat?lg.feat.stop.find(a=>a>T.simAlong-.5&&a<=nx+2&&!T.simStop.has(a)):undefined;
+ if(stp!=null){T.simStop.add(stp);T.simAlong=Math.max(T.simAlong,stp-2);const q=pointAt(lg.pts,lg.cum,T.simAlong);onFix(q.p,0,q.h);return}
+ T.simAlong=nx;const p=pointAt(lg.pts,lg.cum,T.simAlong);onFix(p.p,v,p.h)}
 
 function appFault(f,p){if(T.s.mode==="sup")return;T.faults.push({...f,src:"App",ok:T.s.mode==="auto",t:Math.round(T.clock),id:Math.random().toString(36).slice(2,7)});broadcast()}
 
 async function reroute(p){if(T.rerouting)return;T.rerouting=true;const tg=[];if(T.signs.active)tg.push(T.route.signs.end);if(!T.park.asked)tg.push(T.route.park);tg.push(T.set.home);
- const nl=makeLeg(T.D,[p,...tg]);if(T&&nl){T.leg=nl;T.idx=0;T.along=0;T.simAlong=0;T.announced.clear();T.rerouted=true;if(T.signs.active){T.s.wrong++;broadcast()}}
+ const nl=makeLeg(T.D,[p,...tg]);if(T&&nl){T.leg=nl;T.stopMin={};T.idx=0;T.along=0;T.simAlong=0;T.announced.clear();T.rerouted=true;if(T.signs.active){T.s.wrong++;broadcast()}}
  if(T){T.off=0;T.rerouting=false}}
 
 function onFix(p,mps,hd){if(!T||T.finished)return;const now=Date.now(),s=T.s,r=T.route;T.clock=(now-T.startedAt)/1000*(T.sim||1);const lg=T.leg;
@@ -439,9 +542,15 @@ function onFix(p,mps,hd){if(!T||T.finished)return;const now=Date.now(),s=T.s,r=T
  if(T.park.done&&T.pp.done&&T.clock>600&&dist(p,lg.pts[lg.pts.length-1])<50&&T.along>lg.length*.8)finish();
  if(s.stage==="drive"&&!waitP){const lim=limAt(lg,T.along),m=mps*2.237;
   if(m>lim+3)T.sp++;else T.sp=0;
-  if(T.sp===Math.max(2,Math.round(5/Math.max(1,T.sim/2)))&&now>T.cool){T.cool=now+45000/(T.sim||1);appFault({sev:m>lim+10?"Serious":"Minor",cat:"Speed",why:`Speed ${Math.round(m)} mph in a ${lim} mph limit`,ev:"GPS"},p)}
+  if(T.sp===Math.max(2,Math.round(5/Math.max(1,T.sim/2)))&&now>T.cool){T.cool=now+45000/(T.sim||1);appFault({sev:m>lim+10?"Serious":"Minor",cat:"Use of speed",why:`Speed ${Math.round(m)} mph in a ${lim} mph limit`,ev:"GPS"},p)}
   const dec=(T.prevSpeed-mps)/Math.max(.5,(now-(T.prevT||now))/1000);
-  if(!T.sim&&T.prevSpeed>6&&dec>3.4&&now>T.estopUntil&&now>T.cool){T.cool=now+30000;appFault({sev:"Minor",cat:"Control",why:`Harsh braking from ${Math.round(T.prevSpeed*2.237)} mph`,ev:"GPS"},p)}
+  if(!T.sim&&T.prevSpeed>6&&dec>3.4&&now>T.estopUntil&&now>T.cool){T.cool=now+30000;appFault({sev:"Minor",cat:"Control – Footbrake",why:`Harsh braking from ${Math.round(T.prevSpeed*2.237)} mph`,ev:"GPS"},p)}
+  const ft=lg.feat;
+  if(ft){for(const a of ft.stop){const k="st"+a;if(T.announced.has(k))continue;
+    if(T.along>a-40&&T.along<a+4)T.stopMin[k]=Math.min(T.stopMin[k]==null?99:T.stopMin[k],m);
+    else if(T.along>=a+4&&T.stopMin[k]!=null){T.announced.add(k);if(T.stopMin[k]>3)appFault({sev:"Serious",cat:"Response to signs / signals – Traffic signs",why:`Didn't stop at the STOP sign (slowest ${Math.round(T.stopMin[k])} mph)`,ev:"GPS + map"},p)}}
+   const sc=ft.sch.find(x=>Math.abs(x.at-T.along)<150);
+   if(sc&&m>lim+1&&schoolTime()&&now>T.coolS){T.coolS=now+60000/(T.sim||1);appFault({sev:"Minor",cat:"Use of speed",why:`${Math.round(m)} mph in a ${lim} limit passing ${sc.name||"a school"} at school time`,ev:"GPS + map"},p)}}
   s.speed=Math.round(m);s.lim=lim;s.prog=+Math.min(1,T.along/lg.length).toFixed(3)}
  T.prevSpeed=mps;T.prevT=now;T.lastP=p}
 
@@ -453,14 +562,40 @@ async function finish(){if(!T||T.finished)return;T.finished=true;const s=T.s;try
  $("#test").style.display="none";T.videoUrl=url;debrief(true)}
 
 /* ---------- debrief (both phones) ---------- */
-function resultOf(fl){const live=fl.filter(f=>!f.removed),mi=live.filter(f=>f.sev==="Minor").length,ma=live.length-mi;return{live,mi,ma,pass:mi<=15&&ma===0}}
-function debrief(isDriver,ss,fl){const s=isDriver?T.s:ss,faults=isDriver?T.faults:fl,R=resultOf(faults),sim=s.sim||1;
+function resultOf(fl,s){s=s||{};const live=fl.filter(f=>!f.removed);
+ // a wrong tell me answer or a show me not done = 1 driving fault (minor), as in the real test
+ if((s.ans!=null&&s.opts&&s.opts[s.ans]!==s.tell)||s.showRes==="Not done")live.push({sev:"Minor",cat:"Show me / tell me",why:"Show me / tell me question not answered correctly",src:"Rule",t:0});
+ if(s.eye==="fail")live.push({sev:"Serious",cat:"Eyesight",why:"Couldn't read the number plate – the real test ends here",src:"Rule",t:0});
+ const mc={};for(const f of live)if(f.sev==="Minor"&&f.cat)mc[f.cat]=(mc[f.cat]||0)+1;
+ const hab=Object.keys(mc).filter(c=>mc[c]>=3);
+ if(s.habit==="auto")for(const c of hab)if(!live.some(f=>f.up&&f.cat===c))live.push({sev:"Serious",cat:c,why:`Same fault ${mc[c]} times – counted as serious`,src:"Rule",t:0,up:true});
+ const mi=live.filter(f=>f.sev==="Minor").length,ma=live.length-mi;return{live,mi,ma,mc,hab,pass:mi<=15&&ma===0}}
+function debrief(isDriver,ss,fl){const s=isDriver?T.s:ss,faults=isDriver?T.faults:fl,R=resultOf(faults,s),sim=s.sim||1;
+ const by={};for(const f of R.live){const k=f.cat||"Other";const v=by[k]=by[k]||{m:0,s:0,d:0};v[f.sev==="Minor"?"m":f.sev==="Serious"?"s":"d"]++}
+ const known=new Set(DL25.flatMap(([g,ss])=>ss.map(x=>ITEM(g,x))));
+ const cell=v=>`<td>${v.m?`<span class="tally">${"|".repeat(Math.min(v.m,10))}</span> ${v.m}`:""}</td><td>${v.s?"S":""}</td><td>${v.d?"D":""}</td>`;
+ const rows=all=>DL25.map(([g,ss])=>{const its=ss.map(x=>[ITEM(g,x),x]).filter(([it])=>all||by[it]);if(!its.length)return "";
+   if(ss.length===1&&!ss[0])return `<tr class="${by[g]?"hit":""}"><td><b>${esc(g)}</b></td>${cell(by[g]||{})}</tr>`;
+   return `<tr class="gh"><td colspan="4">${esc(g)}</td></tr>`+its.map(([it,x])=>`<tr class="${by[it]?"hit":""}"><td>${esc(x)}</td>${cell(by[it]||{})}</tr>`).join("")}).join("")
+  +Object.keys(by).filter(k=>!known.has(k)).map(k=>`<tr class="hit"><td>${esc(k)}</td>${cell(by[k])}</tr>`).join("");
+ const habLeft=s.habit==="ask"?R.hab.filter(c=>!R.live.some(f=>f.up&&f.cat===c)):[];
+ const ft=s.feat,fx=ft?[ft.sig?`${ft.sig} set${ft.sig>1?"s":""} of traffic lights`:"",ft.cross?`${ft.cross} pedestrian crossing${ft.cross>1?"s":""}`:"",ft.stop?`${ft.stop} STOP sign${ft.stop>1?"s":""}`:"",ft.sch?`${ft.sch} school${ft.sch>1?"s":""}`:""].filter(Boolean).join(" · "):"";
+ const tellOk=s.ans==null?null:s.opts[s.ans]===s.tell;
  app.innerHTML=`<div class="lab">Mock test result · Route ${s.n}</div><div class="big" style="color:${R.pass?"#0f7a55":"#d93025"}">${R.pass?"PASS":"FAIL"}</div>
- <p class="mut">${R.mi} minor${R.mi===1?"":"s"} (15 allowed) · ${R.ma} serious or dangerous${R.pass?"":" – a test is failed with more than 15 minors or any serious or dangerous fault"}.</p>
- ${isDriver?(T.videoUrl?`<video id="vid" src="${T.videoUrl}" controls playsinline></video>${window.MDNative?`<p class="mut">The video stays here until you tap Finish.</p>`:`<a class="btn alt" style="text-align:center;text-decoration:none" href="${T.videoUrl}" download="mockdrive-route${s.n}.webm">Save the video</a>`}`:`<div class="card">No video was recorded.</div>`):`<p class="mut">Videos of each fault are on the driver's phone.</p>`}
- <h2>Faults</h2>${R.live.length?R.live.map((f,i)=>`<button class="card" data-t="${f.t}" style="display:flex;gap:10px"><span class="dot" style="background:${COL[f.sev]}">${i+1}</span><span style="flex:1"><b>${f.sev}${f.cat?" · "+esc(f.cat):""}</b>${f.why?`<br>${esc(f.why)}`:""}<br><span class="mut">${mmss(f.t)} · ${f.src==="App"?(f.ch?"app, changed by supervisor":"decided by the app"):"marked by supervisor"}${isDriver&&T.videoUrl?" · tap to watch":""}</span></span></button>`).join(""):`<div class="card">No faults marked.</div>`}
- <div class="card"><b>Tell me</b><div class="mut">${esc(TELL[s.tell][0])}</div><div>${s.ans==null?"No answer recorded":s.opts[s.ans]===s.tell?"✓ Correct":"✗ Not correct"} – ${esc(TELL[s.tell][1])}</div>
- <div style="margin-top:8px"><b>Show me:</b> ${esc(s.showRes||"not marked")}</div>${s.ppOn?`<div><b>Parallel park:</b> ${esc(s.ppRes||"not marked")}${s.ppSkips?` (${s.ppSkips} spot${s.ppSkips>1?"s":""} skipped)`:""}</div>`:""}${s.bayOn!==false?`<div><b>${s.man}:</b> ${esc(s.parkRes||"not marked")}</div>`:""}${s.signsPlace?`<div><b>Follow the signs:</b> ${s.wrong} wrong turn${s.wrong===1?"":"s"}</div>`:""}</div>
+ <p class="mut">${R.mi} driving fault${R.mi===1?"":"s"} (minors, 15 allowed) · ${R.ma} serious or dangerous${R.pass?"":" – the test is failed with 16 or more minors, or any serious or dangerous fault"}.</p>
+ ${habLeft.length?`<div class="card" style="border-color:#e8710a"><b>Watch out:</b> ${habLeft.map(esc).join(", ")} happened 3 or more times. A real examiner might have marked ${habLeft.length>1?"these":"this"} as serious.</div>`:""}
+ ${isDriver?(T.videoUrl?`<video id="vid" src="${T.videoUrl}" controls playsinline></video>${window.MDNative?`<p class="mut">The video stays here until you tap Finish.</p>`:`<a class="btn alt" style="text-align:center;text-decoration:none" href="${T.videoUrl}" download="mockdrive-route${s.n}.webm">Save the video</a>`}`:`<div class="card">No video was recorded.</div>`):`<p class="mut">The video of the drive is on the driver's phone.</p>`}
+ <h2>Driving test report</h2>
+ <table class="dl"><tr><th></th><th>Minors</th><th>S</th><th>D</th></tr>${rows(false)||`<tr><td colspan="4">No faults marked</td></tr>`}</table>
+ <details><summary>Show the full report</summary><table class="dl"><tr><th></th><th>Minors</th><th>S</th><th>D</th></tr>${rows(true)}</table></details>
+ <div class="card"><b>Eyesight:</b> ${s.eye==="pass"?"✓ read the number plate":s.eye==="fail"?"✗ couldn't read it – the real test would end here":"not checked"}
+ <div style="margin-top:6px"><b>Tell me:</b> ${tellOk==null?"no answer recorded":tellOk?"✓ correct":"✗ not correct (1 minor)"}<div class="mut">${esc(TELL[s.tell][0])} – ${esc(TELL[s.tell][1])}</div></div>
+ <div style="margin-top:6px"><b>Show me:</b> ${s.showRes==="Done"?"✓ done":s.showRes==="Not done"?"✗ not done (1 minor)":"not marked"}<div class="mut">${esc(SHOW[s.show])}</div></div>
+ ${(tellOk===false&&s.showRes==="Not done")?`<div class="mut">Both wrong still counts as just 1 minor.</div>`:""}
+ ${s.ppOn?`<div style="margin-top:6px"><b>Parallel park:</b> ${esc(s.ppRes||"not marked")}${s.ppSkips?` (${s.ppSkips} spot${s.ppSkips>1?"s":""} skipped)`:""}</div>`:""}${s.bayOn!==false?`<div><b>${s.man}${s.cpName?` · ${esc(s.cpName)}`:""}:</b> ${esc(s.parkRes||"not marked")}</div>`:""}
+ ${s.estop?`<div><b>Controlled stop:</b> ${esc(s.estopRes||(s.estopDone?"not marked":"not done"))}</div>`:""}${s.signsPlace?`<div><b>Follow the signs:</b> ${s.wrong} wrong turn${s.wrong===1?"":"s"}</div>`:""}
+ ${fx?`<div class="mut" style="margin-top:6px">This route included ${fx}.</div>`:""}</div>
+ <h2>Faults in order</h2>${R.live.length?R.live.map((f,i)=>`<button class="card" data-t="${f.t}" style="display:flex;gap:10px"><span class="dot" style="background:${COL[f.sev]}">${i+1}</span><span style="flex:1"><b>${f.sev}${f.cat?" · "+esc(f.cat):""}</b>${f.why?`<br>${esc(f.why)}`:""}<br><span class="mut">${f.src==="Rule"?"test rule":mmss(f.t)+" · "+(f.src==="App"?(f.ch?"app, changed by supervisor":"decided by the app"):"marked by supervisor")}${isDriver&&T.videoUrl&&f.src!=="Rule"?" · tap to watch":""}</span></span></button>`).join(""):`<div class="card">No faults marked.</div>`}
  <button class="btn" id="fin">Finish</button>`;
  $("#fin").onclick=()=>{if(isDriver&&T&&T.videoUrl&&!confirmLeave())return;home()};
  app.onclick=e=>{const b=e.target.closest("[data-t]");const v=$("#vid");if(b&&v){v.currentTime=Math.max(0,+b.dataset.t/sim-6);v.play()}};
@@ -473,18 +608,25 @@ function supJoin(){app.innerHTML=`<div class="lab">Supervisor</div><h2>Enter the
  <input class="inp" id="cd" inputmode="numeric" maxlength="6" placeholder="000000" style="font-size:32px;letter-spacing:8px;text-align:center;font-weight:800">
  <p id="jm" class="mut"></p><button class="btn" id="jn">Connect</button><button class="btn alt" id="bk">Back</button>`;
  $("#bk").onclick=home;$("#jn").onclick=()=>{const code=$("#cd").value.replace(/\D/g,"");if(code.length!==6){$("#jm").textContent="The code has 6 digits.";return}
-  SV={code,s:null,fl:[],cat:null,bus:null};SV.bus=makeBus(code,m=>{if(m.t==="state"){SV.s=m.s;SV.fl=m.fl||[];supRender()}});
+  SV={code,s:null,fl:[],cat:null,bus:null,habNo:new Set()};SV.bus=makeBus(code,m=>{if(m.t==="state"){SV.s=m.s;SV.fl=m.fl||[];supRender()}});
   $("#jm").innerHTML=`<span class="spin"></span>Connecting…`;const ping=()=>{if(SV&&!SV.s){SV.bus.send({t:"join"});setTimeout(ping,4000)}};setTimeout(ping,800);
   clearInterval(SV.tick);SV.tick=setInterval(()=>{if(SV&&SV.s&&SV.s.stage==="drive"){const e=$("#clk");if(e)e.textContent=mmss(TEST_S-(Date.now()-SV.s.startedAt)/1000*(SV.s.sim||1))}},1000)}}
 const cmd=(c,v,extra)=>{SV.bus.send({t:"cmd",c,v,...extra})};
-function supRender(){const s=SV.s,R=resultOf(SV.fl);
+function supRender(){const s=SV.s,R=resultOf(SV.fl,s);
  if(s.stage==="debrief")return debrief(false,s,SV.fl);
  if(s.stage==="lobby"){app.innerHTML=`<div class="lab">Connected · test ${s.code}</div><h2>${esc(s.centre)} · Route ${s.n}</h2>
   <p class="mut">${s.miles} miles · ${[s.ppOn?"parallel park":"",s.bayOn!==false?s.man.toLowerCase():""].filter(Boolean).join(" + ")}${s.signsPlace?` · follow the signs to ${esc(s.signsPlace)}`:""}${s.estop?" · emergency stop":""}${s.sim?` · simulated drive ${s.sim}×`:""}</p>
-  <h2>Who marks faults?</h2>${[["app","App decides, I can change it (recommended)"],["auto","App decides on its own"],["sup","I decide (app detection off)"]].map(([k,l])=>`<button class="card ${s.mode===k?"on":""}" data-mode="${k}">${l}</button>`).join("")}
+  <h2>1. Eyesight check</h2><div class="card"><div class="mut">Stand outside with the driver. Ask them to read the number plate of a parked car about 20 metres away (about 5 car lengths).</div>
+   <div class="row" style="margin-top:8px"><button class="chip ${s.eye==="pass"?"on":""}" data-eye="pass">Read it correctly</button><button class="chip ${s.eye==="fail"?"on":""}" data-eye="fail">Couldn't read it</button></div></div>
+  <h2>2. Who marks faults?</h2>${[["app","App decides, I can change it (recommended)"],["auto","App decides on its own"],["sup","I decide (app detection off)"]].map(([k,l])=>`<button class="card ${s.mode===k?"on":""}" data-mode="${k}">${l}</button>`).join("")}
+  <h2>3. Same fault repeated</h2><p class="mut" style="margin:0 4px">Examiners can mark a driving fault that keeps happening as a serious fault.</p>${[["ask","Ask me after 3 of the same minor (recommended)"],["auto","3 of the same minor = serious, automatically"],["off","Off – only the 15-minor limit counts"]].map(([k,l])=>`<button class="card ${s.habit===k?"on":""}" data-habit="${k}">${l}</button>`).join("")}
   <div class="card dark">Check the driver's phone is in its holder. From the next step its screen is locked and shows only the map.</div>
   <button class="btn" id="tl">Ask the tell me question</button>`;
-  app.onclick=e=>{const b=e.target.closest("[data-mode]");if(b){s.mode=b.dataset.mode;cmd("mode",s.mode);supRender()}};$("#tl").onclick=()=>cmd("tell");return}
+  app.onclick=e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+   if(d.mode){s.mode=d.mode;cmd("mode",s.mode);supRender()}
+   if(d.eye){s.eye=d.eye;cmd("eye",s.eye);supRender()}
+   if(d.habit){s.habit=d.habit;cmd("habit",s.habit);supRender()}};
+  $("#tl").onclick=()=>cmd("tell");return}
  if(s.stage==="tell"){app.innerHTML=`<div class="lab">Before driving · Tell me</div><h2>${esc(TELL[s.tell][0])}</h2>
   <p class="mut">The driver's phone reads this aloud. Tap the answer the driver gives – don't say if it's right.</p>
   ${s.opts.map((o,i)=>`<button class="card ${s.ans===i?"on":""}" data-a="${i}" style="display:flex;gap:10px"><b style="color:#0f7a55">${"ABCD"[i]}</b><span>${esc(TELL[o][1])}</span></button>`).join("")}
@@ -492,35 +634,58 @@ function supRender(){const s=SV.s,R=resultOf(SV.fl);
   app.onclick=e=>{const b=e.target.closest("[data-a]");if(b){s.ans=+b.dataset.a;cmd("ans",s.ans);supRender()}};$("#dr").onclick=()=>cmd("drive");return}
  // live
  const rev=s.mode==="app"?SV.fl.filter(f=>f.src==="App"&&!f.ok&&!f.removed):[],q=rev[rev.length-1];
+ const cnt=it=>R.mc[it]||0,has=(it,v)=>R.live.some(f=>f.cat===it&&f.sev===v);
+ const mrow=(it,lbl)=>`<div class="sr"><span>${esc(lbl)}</span><button class="m${cnt(it)?" on":""}" data-it="${esc(it)}" data-f="Minor" aria-label="Minor">${cnt(it)||"+"}</button><button class="s${has(it,"Serious")?" on":""}" data-it="${esc(it)}" data-f="Serious" aria-label="Serious">S</button><button class="d${has(it,"Dangerous")?" on":""}" data-it="${esc(it)}" data-f="Dangerous" aria-label="Dangerous">D</button></div>`;
+ const summ=item=>{const f=R.live.filter(x=>x.cat&&x.cat.startsWith(item+" – "));if(!f.length)return "No faults";const mi=f.filter(x=>x.sev==="Minor").length,se=f.length-mi;return [mi?`${mi} minor${mi>1?"s":""}`:"",se?`${se} serious/dangerous`:""].filter(Boolean).join(", ")};
+ const ppItem="Reverse park (road)",bayItem=MAN_ITEM[s.man]||"Forward park";
+ const manCard=(title,item,key,extra)=>`<div class="card dark"><div class="lab">${title}</div><div style="margin:4px 0;font-size:14px;opacity:.85">Mark any faults, then tap Finished. The route waits until you do.</div>
+  <div class="sheet in">${mrow(item+" – Control","Control")}${mrow(item+" – Observation","Observation")}</div><button class="btn" data-${key}="1">Finished</button>${extra||""}</div>`;
+ const habC=s.habit==="ask"?R.hab.filter(c=>!R.live.some(f=>f.up&&f.cat===c)&&!SV.habNo.has(c))[0]:null;
+ const und=[...SV.fl].reverse().find(f=>f.src==="Supervisor"&&!f.removed&&f.id&&f.id!=="tmp");
+ const dock=`  ${habC?`<div class="card" style="border-color:#e8710a"><div class="lab" style="color:#e8710a">Same fault ${R.mc[habC]} times</div><b>${esc(habC)}</b><div class="mut">A real examiner can mark a fault that keeps happening as a serious fault.</div>
+   <div class="row" style="margin-top:8px"><button class="btn" style="flex:1;background:#e8710a;border-color:#e8710a;margin:0" data-hab="up">Mark as serious</button><button class="btn alt" style="flex:1;margin:0" data-hab="no">Keep as minors</button></div></div>`:""}
+  ${s.showAsked&&!s.showRes?`<div class="card dark"><div class="lab">Show me</div><div style="font-weight:700;margin:4px 0">${esc(SHOW[s.show])}</div><div class="row"><button class="btn" style="flex:1" data-sh="Done">Done</button><button class="btn alt" style="flex:1" data-sh="Not done">Not done</button></div><div style="font-size:13px;opacity:.8;margin-top:6px">Not done counts as 1 minor, like the real test.</div></div>`:""}
+  ${s.ppAsked&&!s.ppRes?manCard(`Manoeuvre · Parallel park · ${esc(s.ppStreet||"")}`,ppItem,"pp",`<button class="btn alt" data-ppskip="1">Not suitable here – use the next spot</button>`):""}
+  ${s.parkAsked&&!s.parkRes&&s.bayOn!==false?manCard(`Manoeuvre · ${esc(s.man)} · ${esc(s.cpName||"")}`,bayItem,"pk",`<button class="btn alt" data-badcp="1">No marked bays here – skip, and swap this car park next time</button>`):""}
+  ${s.estopDone&&!s.estopRes?`<div class="card dark"><div class="lab">Controlled stop</div><div class="sheet in">${mrow("Controlled stop – Promptness","Promptness")}${mrow("Controlled stop – Control","Control")}</div><button class="btn" data-esr="1">Finished</button></div>`:""}
+  ${q?`<div class="card" style="border-color:${COL[q.sev]}"><div class="lab" style="color:${COL[q.sev]}">App decided · ${q.sev}${rev.length>1?` (${rev.length} to check)`:""}</div><b>${esc(q.why)}</b><div class="mut">${esc(q.cat||"")} · seen by ${esc(q.ev)} · ${mmss(q.t)}</div>
+   <div class="row" style="margin-top:8px">${SEVS.map(v=>`<button class="chip" style="flex:1;border-color:${COL[v]};${q.sev===v?`background:${COL[v]};color:#fff`:""}" data-chg="${v}">${v}</button>`).join("")}</div>
+   <div class="row"><button class="btn alt" style="flex:1" data-rm="1">Not a fault</button><button class="btn" style="flex:1" data-ok="1">Agree</button></div></div>`:""}
+`.trim();
  app.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:flex-end"><div><div class="lab">Route ${s.n} · ${esc(s.centre)}</div><div class="big" id="clk">${mmss(TEST_S-(Date.now()-s.startedAt)/1000*(s.sim||1))}</div></div>
   <div style="text-align:right"><b style="color:${s.speed>s.lim+3?"#d93025":"inherit"}">${s.speed} mph</b><div class="mut">limit ${s.lim} · <span style="color:#d93025">●</span> REC</div></div></div>
   <div class="bar"><div style="width:${Math.round(s.prog*100)}%"></div></div>
-  ${s.showAsked&&!s.showRes?`<div class="card dark"><div class="lab">Show me</div><div style="font-weight:700;margin:4px 0">${esc(SHOW[s.show])}</div><div class="row"><button class="btn" style="flex:1" data-sh="Done">Done</button><button class="btn alt" style="flex:1" data-sh="Not done">Not done</button></div></div>`:""}
-  ${s.ppAsked&&!s.ppRes?`<div class="card dark"><div class="lab">Manoeuvre · Parallel park · ${esc(s.ppStreet||"")}</div><div style="margin:4px 0">The route waits here until you tap one. If there's no parked car or it isn't safe, use the next spot.</div><div class="row"><button class="btn" style="flex:1" data-pp="Completed">Completed</button><button class="btn alt" style="flex:1" data-pp="Needed corrections">Corrections</button></div><button class="btn alt" data-pp="skip">Not suitable here – use the next spot</button></div>`:""}
-  ${s.parkAsked&&!s.parkRes&&s.bayOn!==false?`<div class="card dark"><div class="lab">Manoeuvre · ${s.man}</div><div style="margin:4px 0">The route waits here until you tap one.</div><div class="row"><button class="btn" style="flex:1" data-pk="Completed">Completed</button><button class="btn alt" style="flex:1" data-pk="Needed corrections">Corrections</button></div></div>`:""}
-  ${s.signsOn?`<div class="card dark"><div class="lab">Following the signs to ${esc(s.signsPlace)}</div><div>Route hidden on the driver's map. Wrong turns: ${s.wrong}</div></div>`:""}
-  ${s.estop?`<button class="btn alt" id="es">Do the emergency stop now</button><p class="mut" style="font-size:12px">Only on a quiet road with nothing close behind. The phone warns first, then says “Stop!” about 9 seconds later.</p>`:""}
-  ${q?`<div class="card" style="border-color:${COL[q.sev]}"><div class="lab" style="color:${COL[q.sev]}">App decided · ${q.sev}${rev.length>1?` (${rev.length} to check)`:""}</div><b>${esc(q.why)}</b><div class="mut">Seen by ${esc(q.ev)} · ${mmss(q.t)}</div>
-   <div class="row" style="margin-top:8px">${SEVS.map(v=>`<button class="chip" style="flex:1;border-color:${COL[v]};${q.sev===v?`background:${COL[v]};color:#fff`:""}" data-chg="${v}">${v}</button>`).join("")}</div>
-   <div class="row"><button class="btn alt" style="flex:1" data-rm="1">Not a fault</button><button class="btn" style="flex:1" data-ok="1">Agree</button></div></div>`:""}
-  <div class="lab" style="margin-top:12px">Add a fault · what was it? (optional)</div>
-  <div class="row" style="margin:8px 0">${CATS.map(c=>`<button class="pill ${SV.cat===c?"on":""}" data-cat="${c}">${c}</button>`).join("")}</div>
-  <div class="flt3">${SEVS.map(v=>`<button style="border-color:${COL[v]}" data-f="${v}"><b>${R.live.filter(f=>f.sev===v).length}</b>${v}</button>`).join("")}</div>
-  <button class="btn red" id="end">End the test</button>`;
- app.onclick=e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+  ${s.signsOn?`<div class="card dark"><div class="lab">Following the signs to ${esc(s.signsPlace)}</div><div>Route hidden on the driver's map. Wrong turns: ${s.wrong} (not a fault on their own)</div></div>`:""}
+  ${s.estop&&!s.estopDone?`<button class="btn alt" id="es">Do the emergency stop now</button><p class="mut" style="font-size:12px">Only on a quiet road with nothing close behind. The phone warns first, then says “Stop!” about 9 seconds later.</p>`:""}
+  <div class="row" style="margin:12px 0 4px;flex-wrap:nowrap"><button class="btn alt" style="flex:1;margin:0" id="rpt">🔊 Repeat last instruction</button><button class="btn alt" style="width:auto;margin:0;padding:0 18px" id="undo" ${und?"":"disabled"}>Undo</button></div>
+  <div class="tot"><span><b>${R.mi}</b>minor${R.mi===1?"":"s"} of 15</span><span><b>${R.ma}</b>serious / dangerous</span></div>
+  <div class="lab" style="margin:8px 4px 4px">Driving test report · + minor · S serious · D dangerous</div>
+  <div class="sheet">${DL25.filter(([g])=>!SKIP_LIVE.has(g)).map(([g,ss])=>ss.length===1&&!ss[0]?mrow(g,g):`<div class="sgh">${esc(g)}</div>${ss.map(x=>mrow(ITEM(g,x),x)).join("")}`).join("")}</div>
+  <div class="lab" style="margin:12px 4px 4px">Examiner took action (ETA) – a fail</div>
+  <div class="row" style="flex-wrap:nowrap"><button class="btn red" style="flex:1;margin:0" data-eta="Physical">Physical</button><button class="btn red" style="flex:1;margin:0" data-eta="Verbal">Verbal</button></div>
+  <button class="btn red" id="end">End the test</button>${dock?`<div style="height:46vh"></div><div class="dock">${dock}</div>`:""}`;
+ app.onclick=e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset,t=Math.round((Date.now()-s.startedAt)/1000*(s.sim||1));
+  const add=f=>{const x={...f,src:"Supervisor",ok:true,t};cmd("addFault",x);SV.fl.push({...x,id:"tmp"});supRender()};
+  if(d.it&&d.f)return add({sev:d.f,cat:d.it});
   if(d.sh){s.showRes=d.sh;cmd("showRes",d.sh);supRender()}
-  if(d.pk){s.parkRes=d.pk;cmd("parkRes",d.pk);supRender()}
-  if(d.pp){if(d.pp!=="skip")s.ppRes=d.pp;else s.ppAsked=false;cmd("ppRes",d.pp);supRender()}
+  if(d.pk){s.parkRes=summ(bayItem);cmd("parkRes",s.parkRes);supRender()}
+  if(d.pp){s.ppRes=summ(ppItem);cmd("ppRes",s.ppRes);supRender()}
+  if(d.ppskip){s.ppAsked=false;cmd("ppRes","skip");supRender()}
+  if(d.badcp){s.parkRes="Skipped – no marked bays here";cmd("badcp",1);supRender()}
+  if(d.esr){s.estopRes=summ("Controlled stop");cmd("estopRes",s.estopRes);supRender()}
+  if(d.hab==="up"&&habC)return add({sev:"Serious",cat:habC,why:`Same fault ${R.mc[habC]} times – marked serious`,up:true});
+  if(d.hab==="no"&&habC){SV.habNo.add(habC);supRender()}
+  if(d.eta)return add({sev:"Dangerous",cat:"ETA – "+d.eta,why:"The supervisor had to take action"});
+  if(b.id==="rpt")cmd("repeat");
+  if(b.id==="undo"&&und){cmd("editFault",{removed:true},{id:und.id});und.removed=true;supRender()}
   if(b.id==="es"){cmd("estop");b.textContent="Emergency stop sent";b.disabled=true}
   if(b.id==="end"){if(b.dataset.arm){cmd("end")}else{b.dataset.arm=1;b.textContent="Tap again to end the test"}}
-  if(d.cat){SV.cat=SV.cat===d.cat?null:d.cat;supRender()}
-  if(d.f){const f={sev:d.f,cat:SV.cat,src:"Supervisor",ok:true,t:Math.round((Date.now()-s.startedAt)/1000*(s.sim||1))};cmd("addFault",f);SV.fl.push({...f,id:"tmp"});SV.cat=null;supRender()}
   if(q&&d.chg){cmd("editFault",{sev:d.chg,ok:true,ch:d.chg!==q.sev},{id:q.id});Object.assign(q,{sev:d.chg,ok:true});supRender()}
   if(q&&d.rm){cmd("editFault",{removed:true,ok:true},{id:q.id});q.removed=true;supRender()}
   if(q&&d.ok){cmd("editFault",{ok:true},{id:q.id});q.ok=true;supRender()}}}
 
 window.__onBack=()=>{if(T&&T.s&&(T.s.stage==="drive"||T.s.stage==="tell"))return "stay";if(app.querySelector("#bD"))return "exit";home();return "stay"};
-const BUILTIN_VER="0.9";
+const BUILTIN_VER="0.10";
 async function seedOne(n){const b=BUILTIN[n];await idb.set("area2:"+n,b.D);await idb.set("plan3:"+n,b.set);store.set("centre:"+n,b.set.home)}
 async function seedBuiltin(){if(typeof BUILTIN==="undefined")return;const v=store.get("builtinVer");for(const n of Object.keys(BUILTIN)){if(v===BUILTIN_VER&&await idb.get("plan3:"+n)&&await idb.get("area2:"+n))continue;await seedOne(n)}store.set("builtinVer",BUILTIN_VER)}
 app.innerHTML=`<p class="mut" style="margin-top:40px"><span class="spin"></span>Loading the built-in maps…</p>`;
