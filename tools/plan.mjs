@@ -1,6 +1,6 @@
 // Runs MockDrive's own downloadArea + planRoutes against a local map extract (from tools/extract.py),
 // answering the app's Overpass queries from the file instead of the internet.
-//   node tools/plan.mjs webapp/src.html all.json builtin.json
+//   node tools/plan.mjs webapp/src.html all.json builtin.json [centres.json  {name:[lat,lon]}]
 import fs from "fs"; import vm from "vm";
 const [,, SRC, ALL, OUT] = process.argv;
 const src = fs.readFileSync(SRC, "utf8");
@@ -27,7 +27,7 @@ vm.createContext(ctx);
 const mem = {};
 Object.assign(ctx, { __fake: fake, store: { get: k => mem[k] ?? null, set: (k, v) => { mem[k] = v } } });
 vm.runInContext(code + "\n;overpass=async(q)=>__fake(q);", ctx);
-const C = { "Edinburgh (Currie)": [55.8999009, -3.3078134], "Edinburgh (Musselburgh)": [55.9427799, -3.0672137] };
+const C = process.argv[5] ? JSON.parse(fs.readFileSync(process.argv[5], "utf8")) : { "Edinburgh (Currie)": [55.8999009, -3.3078134], "Edinburgh (Musselburgh)": [55.9427799, -3.0672137] };
 const out = {};
 for (const [name, home] of Object.entries(C)) {
   ctx.__h = home; ctx.__n = name;

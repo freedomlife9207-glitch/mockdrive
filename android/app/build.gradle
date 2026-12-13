@@ -10,8 +10,8 @@ android {
         applicationId 'com.mockdrive.app'
         minSdk 26
         targetSdk 36
-        versionCode 12
-        versionName '0.12'
+        versionCode 13
+        versionName '0.13'
     }
 
     // The signing password lives in keys/signing.properties on your own computer only.
