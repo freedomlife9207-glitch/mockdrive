@@ -9,8 +9,16 @@ h1{font-size:30px;line-height:1.15;margin:6px 0 10px}.card{background:#fff;borde
 .mut{color:#5d655f;font-size:15px}ol{padding-left:20px}li{margin:6px 0}a{color:#1a5fd0}
 </style></head><body><main>
 <div class="lab">MOCKDRIVE</div>
-<h1>Mock driving test app</h1>
+<div id="join" class="card" style="display:none;border:2px solid #127a52">
+<b style="font-size:20px">Supervise test <span id="jc"></span></b>
+<p class="mut" style="margin:6px 0 0">The driver's phone is waiting for you.</p>
+<a class="btn" id="ja" href="#">Open in the MockDrive app</a>
+<a class="btn" id="jb" href="#" style="background:#fff;color:#127a52;border:2px solid #127a52">Join in the browser</a>
+<p class="mut" style="font-size:14px;margin:4px 0 0">In a 2-phone test the supervisor's phone films the road – that needs the app. Don't have it? Download it below, then scan the code again.</p>
+</div>
+<div id="intro"><h1>Mock driving test app</h1>
 <p class="mut">A full 40-minute mock driving test with spoken directions, a DL25 marking sheet and camera checks. Routes for all 304 car test centres in England, Scotland and Wales.</p>
+</div>
 <a class="btn" id="dl" href="app/MockDrive-v0.14.apk">Download MockDrive</a>
 <div class="mut" id="ver">Version 0.14 · 65 MB · Android 8 or newer</div>
 <div class="card"><b>Installing for the first time</b><ol>
@@ -23,7 +31,16 @@ h1{font-size:30px;line-height:1.15;margin:6px 0 10px}.card{background:#fff;borde
 <p class="mut" style="font-size:13px;margin-top:22px">Practice only. A qualified supervising driver must sit beside a learner. Not an official DVSA product.</p>
 </main>
 <script>
-if(location.search||location.hash)location.replace("docs/"+location.search+location.hash);   // old links with a code still open the app
+const JOIN=(location.search.match(/[?&]join=(\d{6})/)||[])[1];
+if(!JOIN&&(location.search||location.hash))location.replace("docs/"+location.search+location.hash);   // old links still open the app
+if(JOIN){   // the supervisor scanned the QR code on the driver's phone
+ const site=location.origin+location.pathname;
+ const j=document.getElementById("join");j.style.display="block";
+ document.getElementById("jc").textContent=JOIN;
+ document.getElementById("ja").href="intent://join?code="+JOIN+"#Intent;scheme=mockdrive;package=com.mockdrive.app;S.browser_fallback_url="+encodeURIComponent(site)+";end";
+ document.getElementById("jb").href="docs/?join="+JOIN;
+ document.getElementById("intro").style.display="none";
+}
 fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(v=>{
  document.getElementById("dl").href=v.apk;
  document.getElementById("ver").textContent="Version "+v.versionName+(v.sizeMB?" · "+v.sizeMB+" MB":"")+" · Android 8 or newer";

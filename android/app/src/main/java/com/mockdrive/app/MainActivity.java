@@ -124,7 +124,25 @@ public class MainActivity extends ComponentActivity implements CameraEngine.List
                 ? new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.CAMERA, Manifest.permission.POST_NOTIFICATIONS}
                 : new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.CAMERA};
         requestPermissions(perms, REQ);
-        web.loadUrl("https://" + HOST + "/index.html");
+        web.loadUrl("https://" + HOST + "/index.html" + joinQuery(getIntent()));
+    }
+
+    /** A scanned MockDrive QR code (mockdrive://join?code=123456) opens the supervisor screen with the code filled in. */
+    private String joinQuery(Intent i) {
+        try {
+            Uri d = i == null ? null : i.getData();
+            if (d != null && "mockdrive".equals(d.getScheme()) && "join".equals(d.getHost())) {
+                String c = d.getQueryParameter("code");
+                if (c != null && c.matches("\\d{6}")) return "?join=" + c;
+            }
+        } catch (Exception e) { }
+        return "";
+    }
+
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        String q = joinQuery(i);
+        if (!q.isEmpty()) web.loadUrl("https://" + HOST + "/index.html" + q);
     }
 
     /** Serves recorded videos to the page, with byte ranges so the debrief can jump to a fault. */
