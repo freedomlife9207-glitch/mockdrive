@@ -10,8 +10,8 @@ android {
         applicationId 'com.mockdrive.app'
         minSdk 26
         targetSdk 36
-        versionCode 13
-        versionName '0.13'
+        versionCode 14
+        versionName '0.14'
     }
 
     // The signing password lives in keys/signing.properties on your own computer only.
@@ -53,6 +53,7 @@ android {
 dependencies {
     def camerax = '1.4.2'
     implementation 'androidx.activity:activity:1.10.1'
+    implementation 'androidx.core:core:1.13.1'
     implementation "androidx.camera:camera-core:$camerax"
     implementation "androidx.camera:camera-camera2:$camerax"
     implementation "androidx.camera:camera-lifecycle:$camerax"

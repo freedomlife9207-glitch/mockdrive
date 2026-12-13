@@ -2,6 +2,12 @@ package com.mockdrive.app;
 
 import android.Manifest;
 import android.content.ContentValues;
+import android.content.Intent;
+import android.provider.Settings;
+import androidx.core.content.FileProvider;
+import java.io.FileOutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
@@ -203,11 +209,62 @@ public class MainActivity extends ComponentActivity implements CameraEngine.List
         return out[0];
     }
 
+    private boolean updating = false;
+    private void updateStatus(String state, int pct, String msg) {
+        js("window.__ai&&__ai.update&&__ai.update(" + JSONObject.quote(state) + "," + pct + "," + JSONObject.quote(msg == null ? "" : msg) + ")");
+    }
+    private void downloadAndInstall(String url) {
+        // only ever install MockDrive's own builds, published on its own GitHub page
+        if (url == null || !(url.startsWith("https://github.com/freedomlife9207-glitch/mockdrive/") || url.startsWith("https://freedomlife9207-glitch.github.io/mockdrive/"))) {
+            updateStatus("error", 0, "Not a MockDrive download link"); return; }
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            updateStatus("allow", 0, null);
+            runOnUiThread(() -> { try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); } catch (Exception e) { updateStatus("error", 0, "Couldn't open the settings"); } });
+            return;
+        }
+        if (updating) return;
+        updating = true;
+        File dir = new File(getExternalFilesDir(null), "updates"); dir.mkdirs();
+        File f = new File(dir, "MockDrive-update.apk");
+        HttpURLConnection c = null;
+        try {
+            URL u = new URL(url);
+            for (int hop = 0; hop < 5; hop++) {             // GitHub sends downloads on to its file server
+                c = (HttpURLConnection) u.openConnection(); c.setInstanceFollowRedirects(false);
+                c.setConnectTimeout(15000); c.setReadTimeout(30000);
+                int code = c.getResponseCode();
+                if (code >= 300 && code < 400) { u = new URL(u, c.getHeaderField("Location")); c.disconnect(); continue; }
+                if (code != 200) throw new Exception("The website answered " + code);
+                break;
+            }
+            long total = c.getContentLengthLong(), got = 0; int last = -1;
+            try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(f)) {
+                byte[] buf = new byte[1 << 16]; int n;
+                while ((n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n); got += n;
+                    int pct = total > 0 ? (int) (got * 100 / total) : -1;
+                    if (pct != last) { last = pct; updateStatus("download", pct, null); }
+                }
+            }
+            if (total > 0 && got != total) throw new Exception("The download stopped part way");
+            Uri apk = FileProvider.getUriForFile(this, getPackageName() + ".files", f);
+            Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(apk, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            updateStatus("install", 100, null);
+            runOnUiThread(() -> startActivity(i));
+        } catch (Exception e) {
+            updateStatus("error", 0, e.getMessage());
+        } finally { if (c != null) c.disconnect(); updating = false; }
+    }
+
     class Bridge {
         @JavascriptInterface public void speak(String text) { if (ttsReady) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "md"); }
         @JavascriptInterface public void stop() { if (ttsReady) tts.stop(); }
         @JavascriptInterface public boolean isApp() { return true; }
         @JavascriptInterface public String version() { return BuildConfig.VERSION_NAME; }
+        @JavascriptInterface public int versionCode() { return BuildConfig.VERSION_CODE; }
+        /** Downloads a newer MockDrive from the MockDrive website and opens Android's installer. */
+        @JavascriptInterface public void installUpdate(String url) { new Thread(() -> downloadAndInstall(url)).start(); }
 
         /** Asks which cameras there are; the answer arrives as __ai.status({back,front,both}). */
         @JavascriptInterface public void camCaps() {

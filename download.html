@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Get MockDrive for Android</title>
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f5f2;color:#1b1f1c;margin:0;padding:24px 18px;line-height:1.5}
+main{max-width:560px;margin:0 auto}.lab{color:#127a52;font-weight:700;letter-spacing:.08em;font-size:13px}
+h1{font-size:30px;line-height:1.15;margin:6px 0 10px}.card{background:#fff;border-radius:14px;padding:16px 18px;margin:14px 0}
+.btn{display:block;text-align:center;background:#127a52;color:#fff;text-decoration:none;font-weight:700;font-size:18px;padding:16px;border-radius:12px;margin:14px 0 6px}
+.mut{color:#5d655f;font-size:15px}ol{padding-left:20px}li{margin:6px 0}a{color:#1a5fd0}
+</style></head><body><main>
+<div class="lab">MOCKDRIVE</div>
+<h1>Get the Android app</h1>
+<p class="mut">A full 40-minute mock driving test with spoken directions, a DL25 marking sheet and camera checks. Routes for all 304 car test centres in England, Scotland and Wales.</p>
+<a class="btn" id="dl" href="app/MockDrive-v0.14.apk">Download MockDrive</a>
+<div class="mut" id="ver">Version 0.14 · 65 MB · Android 8 or newer</div>
+<div class="card"><b>Installing for the first time</b><ol>
+<li>Tap <b>Download MockDrive</b> above on your Android phone.</li>
+<li>Open the downloaded file. If Android asks, allow your browser to install apps.</li>
+<li>Tap <b>Install</b>, then open MockDrive.</li></ol></div>
+<div class="card"><b>Already have it?</b><p class="mut" style="margin:6px 0 0">You don't need this page. The app checks for new versions itself – open MockDrive and tap <b>Update now</b> when it offers one, or <b>Check for updates</b> at the bottom of the home screen.</p></div>
+<p class="mut" style="font-size:13px">Practice only. A qualified supervising driver must sit beside a learner. Not an official DVSA product. <a href="docs/">Open the web version</a></p>
+</main>
+<script>
+fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(v=>{
+ document.getElementById("dl").href=v.apk;
+ document.getElementById("ver").textContent="Version "+v.versionName+(v.sizeMB?" · "+v.sizeMB+" MB":"")+" · Android 8 or newer";
+}).catch(()=>{});
+</script>
+</body></html>

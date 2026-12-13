@@ -408,9 +408,11 @@ async function home(){stopEverything();if(CAMR){try{CAMR.bus.close()}catch(e){}c
  <button class="btn" id="bD">I'm the driver – this phone goes in the holder</button>
  <button class="btn alt" id="bS">I'm the supervisor</button>
  ${NATIVE?`<button class="btn alt" id="bC">This phone films the driver (3rd phone)</button>`:""}
+ <div id="upd"></div>
  <div class="card" id="prep" style="margin-top:18px"><b>Test centres</b><div class="mut" id="prepS">Checking…</div><div class="mut" style="margin-top:6px">All 304 car test centres in England, Scotland and Wales have 10 ready-made routes. Pick yours and its routes download in seconds (about 0.5 MB), then work offline.</div></div>
+ ${NATIVE?`<p class="mut" style="margin-top:14px;font-size:13px">MockDrive v${esc((()=>{try{return MDNative.version()}catch(e){return "?"}})())} · <a href="#" id="updC">Check for updates</a></p>`:`<p class="mut" style="margin-top:14px;font-size:13px"><a href="https://freedomlife9207-glitch.github.io/mockdrive/download.html">Get the Android app</a></p>`}
  <p class="mut" style="margin-top:18px;font-size:13px">Practice only. A qualified supervising driver must sit beside a learner. Mount the phone in a holder – the driver must not touch it while driving. Routes are practice routes around the test area, not official DVSA routes. Map and road data © OpenStreetMap contributors.</p>`;
- $("#bD").onclick=driverPick;$("#bS").onclick=supJoin;if($("#bC"))$("#bC").onclick=camRole;
+ $("#bD").onclick=driverPick;$("#bS").onclick=supJoin;if($("#bC"))$("#bC").onclick=camRole;checkUpdate();if($("#updC"))$("#updC").onclick=e=>{e.preventDefault();$("#upd").innerHTML='<div class="card"><span class="spin"></span>Checking…</div>';checkUpdate(true)};
  const r=await readyCentres();const all=EDI.every(n=>r[n]);
  if(!$("#prepS"))return;
  $("#prepS").innerHTML=all?"✓ Currie and Musselburgh are built into the app – 10 routes each, no download needed.":`Not ready yet. On Wi-Fi, prepare both now (about 2–3 minutes). After that they work without waiting.<button class="btn" id="prepB">Prepare Edinburgh centres</button>`;
@@ -420,6 +422,28 @@ async function prepEdinburgh(){const box=$("#prepS");
    await prepareCentre(n,p,m=>{box.innerHTML=`<span class="spin"></span>${esc(n)}: ${esc(m)}`},false)}
   catch(e){box.innerHTML=`<span style="color:#d93025">${esc(e.message||"Something went wrong")}</span><button class="btn" id="prepB">Try again</button>`;$("#prepB").onclick=prepEdinburgh;return}}
  box.textContent="✓ Currie and Musselburgh are built into the app – 10 routes each, no download needed."}
+
+/* ---------- app updates (Android app only) ---------- */
+const UPDATE_URL="https://freedomlife9207-glitch.github.io/mockdrive/version.json";
+let UPD=null;   // what the website said, once per app start
+async function checkUpdate(force){if(!NATIVE)return;const box=$("#upd");if(!box)return;
+ let mine=0;try{mine=MDNative.versionCode()}catch(e){return}
+ if(!UPD||force){try{const r=await fetch(UPDATE_URL+"?t="+Date.now(),{cache:"no-store"});if(!r.ok)throw 0;UPD=await r.json()}catch(e){if(force)box.innerHTML=`<div class="card"><div class="mut">Couldn't reach the MockDrive website. Check the internet connection.</div></div>`;return}}
+ if(!$("#upd"))return;
+ if(!(UPD&&UPD.versionCode>mine&&UPD.apk)){box.innerHTML=force?`<div class="card"><div class="mut">✓ You have the latest version (v${esc(MDNative.version())}).</div></div>`:"";return}
+ box.innerHTML=`<div class="card" style="border:2px solid #1a73e8"><b>Update available: v${esc(UPD.versionName)}</b>
+  <div class="mut">You have v${esc(MDNative.version())}.${UPD.sizeMB?` Download ${esc(String(UPD.sizeMB))} MB – best on Wi-Fi.`:""}</div>
+  ${UPD.notes?`<div class="mut" style="margin-top:6px">${esc(UPD.notes)}</div>`:""}
+  <div id="updS" class="mut" style="margin-top:6px"></div>
+  <button class="btn" id="updB">Update now</button>
+  <div class="mut" style="font-size:12px">Your saved routes, calibration and settings stay.</div></div>`;
+ $("#updB").onclick=()=>{$("#updB").disabled=true;$("#updS").innerHTML='<span class="spin"></span>Starting the download…';MDNative.installUpdate(UPD.apk)}}
+function updateMsg(state,pct,msg){const st=$("#updS"),b=$("#updB");if(!st)return;
+ if(state==="download"){st.innerHTML=`<span class="spin"></span>Downloading… ${pct>=0?pct+"%":""}`;return}
+ if(b)b.disabled=false;
+ if(state==="allow")st.innerHTML="<b>One-time step:</b> Android needs your OK to let MockDrive install its updates. Turn on <b>Allow from this source</b>, come back, and tap <b>Update now</b> again.";
+ else if(state==="install")st.innerHTML="✓ Downloaded. Tap <b>Update</b> in Android's installer to finish.";
+ else st.innerHTML=`<span style="color:#d93025">Update failed: ${esc(msg||"unknown problem")}. Try again on Wi-Fi.</span>`}
 
 /* ---------- driver setup ---------- */
 const DS={centre:null,pin:null,set:null,D:null,n:1,sim:false,simX:5};window.__dbg={DS,get T(){return T},onFix:(...a)=>onFix(...a),pointAt:(...a)=>pointAt(...a),simStep:()=>simStep()};
@@ -487,7 +511,7 @@ function featText(f){if(!f)return "";const a=[];if(f.sig.length)a.push(`${f.sig.
 /* ================= cameras + AI (Android app only) ================= */
 const NATIVE=!!(window.MDNative&&MDNative.camStart);
 const AI={caps:null,stat:null,thumbs:{},lastFace:0,listeners:{}};
-window.__ai={
+window.__ai={update:(s,p,m)=>updateMsg(s,p,m),
  pose(t,y,p,ok){if(ok)AI.lastFace=Date.now();const f=AI.listeners.pose;if(f)f(t,y,p,ok)},
  road(t,arr){const f=AI.listeners.road;if(f)f(t,arr)},
  thumb(w,u){AI.thumbs[w]=u;const e=document.getElementById("th-"+w);if(e)e.src=u},
