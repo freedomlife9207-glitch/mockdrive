@@ -2748,6 +2748,7 @@ function updateMsg(state,pct,msg){const st=$("#updS"),b=$("#updB");if(!st)return
  else st.innerHTML=`<span style="color:#d93025">Update failed: ${esc(msg||"unknown problem")}. Try again on Wi-Fi.</span>`}
 
 /* ---------- driver setup ---------- */
+const DEV=/[?&]local=1/.test(location.search);   // the simulated drive is only for testing the app, never shown to users
 const DS={centre:null,pin:null,set:null,D:null,n:1,sim:false,simX:5};window.__dbg={DS,get T(){return T},onFix:(...a)=>onFix(...a),pointAt:(...a)=>pointAt(...a),simStep:()=>simStep()};
 async function driverPick(){const r=await readyCentres();const regs=[...new Set(CENTRES.map(c=>c.r))].sort();let reg=store.get("pickReg")||"";
  app.innerHTML=`<div class="lab">Step 1 · Test centre</div><h2>Where is your test?</h2>
@@ -2801,11 +2802,11 @@ function driverRoutes(){const r=DS.set.routes.find(x=>x.n===DS.n)||DS.set.routes
  ${(store.get("badcp:"+DS.centre)||[]).length?`<div class="card" style="border-color:#e8710a">You flagged ${(store.get("badcp:"+DS.centre)||[]).length} car park${(store.get("badcp:"+DS.centre)||[]).length>1?"s":""} as having no marked bays.<button class="btn" id="rpl">Re-plan the routes without ${(store.get("badcp:"+DS.centre)||[]).length>1?"them":"it"}</button></div>`:""}
   <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Manoeuvres per test</b><span class="row"><button class="chip ${manCount===1?"on":""}" data-mc="1">1</button><button class="chip ${manCount===2?"on":""}" data-mc="2">2</button></span></div>
  <p class="mut" style="margin:-2px 4px 6px;font-size:13px">1 is like the real test. 2 adds a parallel park on every route for extra practice.</p>
- <label class="card" style="display:flex;gap:12px;align-items:center"><input type="checkbox" id="sim" ${DS.sim?"checked":""} style="width:24px;height:24px"><span><b>Simulate the drive</b><br><span class="mut">For trying it at home – the car moves by itself.</span></span></label>
- <div class="row" id="simx" style="${DS.sim?"":"display:none"}">${[1,5,10,20].map(x=>`<button class="chip ${DS.simX===x?"on":""}" data-x="${x}">${x}×</button>`).join("")}</div>
+ ${DEV?`<label class="card" style="display:flex;gap:12px;align-items:center"><input type="checkbox" id="sim" ${DS.sim?"checked":""} style="width:24px;height:24px"><span><b>Simulate the drive</b><br><span class="mut">For trying it at home – the car moves by itself.</span></span></label>
+ <div class="row" id="simx" style="${DS.sim?"":"display:none"}">${[1,5,10,20].map(x=>`<button class="chip ${DS.simX===x?"on":""}" data-x="${x}">${x}×</button>`).join("")}</div>`:""}
  <button class="btn" id="go">Start – connect the supervisor</button><button class="btn alt" id="rp">${typeof BUILTIN!=="undefined"&&BUILTIN[DS.centre]?"Reset to the built-in routes":"Download the routes again"}</button><button class="btn alt" id="bk">Back</button>`;
  $("#act").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.n){DS.n=+b.dataset.n;driverRoutes()}if(b.dataset.x){DS.simX=+b.dataset.x;driverRoutes()}if(b.dataset.mc){manCount=+b.dataset.mc;store.set("manCount",manCount);driverRoutes()}};
- $("#sim").onchange=e=>{DS.sim=e.target.checked;$("#simx").style.display=DS.sim?"":"none"};
+ if($("#sim"))$("#sim").onchange=e=>{DS.sim=e.target.checked;$("#simx").style.display=DS.sim?"":"none"};
  $("#rp").onclick=async()=>{if(typeof BUILTIN!=="undefined"&&BUILTIN[DS.centre]){await seedOne(DS.centre);return driverPin(DS.centre)}await idb.set("plan3:"+DS.centre,null);await idb.set("area2:"+DS.centre,null);driverPin(DS.centre)};$("#bk").onclick=driverPick;$("#go").onclick=()=>driverSetup(r);
  const rpl=$("#rpl");if(rpl)rpl.onclick=async()=>{$("#act").innerHTML=`<p><span class="spin"></span><span id="st">Planning…</span></p>`;try{DS.set=await planRoutes(DS.centre,DS.D,m=>{const e=$("#st");if(e)e.textContent=m});await idb.set("plan3:"+DS.centre,DS.set);DS.n=DS.set.routes[0].n}catch(e){}driverRoutes()}}
 function featText(f){if(!f)return "";const a=[];if(f.sig.length)a.push(`${f.sig.length} set${f.sig.length>1?"s":""} of traffic lights`);if(f.cross.length)a.push(`${f.cross.length} pedestrian crossing${f.cross.length>1?"s":""}`);if(f.stop.length)a.push(`${f.stop.length} STOP sign${f.stop.length>1?"s":""}`);if(f.sch.length)a.push(`${f.sch.length>1?f.sch.length+" schools":"a school"}`);return a.length?"Passes "+a.join(", "):""}
@@ -2954,9 +2955,9 @@ function stopEverything(){if(!T)return;try{if(NATIVE){aiStop();MDNative.camStop(
 async function driverStart(route){unlockAudio();if(route.parkAt==null)route.parkAt=project(route.leg.pts,route.leg.cum,route.park,0,route.leg.pts.length).along;if(!route.pp&&DS.D&&route.leg.wi)route.pp=findPP(DS.D,route.leg,project(route.leg.pts,route.leg.cum,route.park,0,route.leg.pts.length).along,route.signs);if(!route.pp)route.pp=[];if(!route.parkPt)route.parkPt=pointAt(route.leg.pts,route.leg.cum,project(route.leg.pts,route.leg.cum,route.park,0,route.leg.pts.length).along).p;
  const code=String(Math.floor(100000+Math.random()*900000));const tell=Math.floor(Math.random()*TELL.length);const opts=[tell];
  while(opts.length<4){const k=Math.floor(Math.random()*TELL.length);if(!opts.includes(k)&&TELL[k][1]!==TELL[tell][1])opts.push(k)}opts.sort(()=>Math.random()-.5);
- T={code,route,leg:route.leg,set:DS.set,D:DS.D,sim:DS.sim?DS.simX:0,
+ T={code,route,leg:route.leg,set:DS.set,D:DS.D,sim:DEV&&DS.sim?DS.simX:0,
   s:{code,stage:"lobby",mode:"app",sup:false,centre:DS.centre,n:route.n,man:route.man,signsPlace:route.signs?route.signs.place:null,ppOn:manPlan(route).pp,bayOn:manPlan(route).bay,ppStreet:manPlan(route).pp?route.pp[0].street:null,ppAsked:false,ppRes:null,ppSkips:0,estop:route.estop,miles:+(route.leg.length/1609).toFixed(1),
-   tell,opts,ans:null,show:Math.floor(Math.random()*SHOW.length),showAsked:false,showRes:null,parkAsked:false,parkRes:null,signsOn:false,wrong:0,startedAt:null,clock:0,speed:0,lim:30,prog:0,sim:DS.sim?DS.simX:0,
+   tell,opts,ans:null,show:Math.floor(Math.random()*SHOW.length),showAsked:false,showRes:null,parkAsked:false,parkRes:null,signsOn:false,wrong:0,startedAt:null,clock:0,speed:0,lim:30,prog:0,sim:DEV&&DS.sim?DS.simX:0,
    eye:null,habit:"ask",estopDone:false,estopRes:null,cpName:route.cpName,feat:route.leg.feat?{sig:route.leg.feat.sig.length,cross:route.leg.feat.cross.length,stop:route.leg.feat.stop.length,sch:route.leg.feat.sch.length}:null},
   faults:[],idx:0,along:0,off:0,rerouted:false,rerouting:false,announced:new Set(),signs:{started:false,active:false},park:{asked:false,done:false},pp:{idx:0,asked:false,done:!manPlan(route).pp,list:route.pp||[]},showThanked:false,estopN:0,estopUntil:0,
   prevSpeed:0,prevT:0,sp:0,cool:0,coolS:0,stopMin:{},simStop:new Set(),finished:false,simAlong:0,lastBeat:0};
