@@ -3,3 +3,12 @@ mockdrive.keystore
 *.jks
 apk/build/
 site/
+# private signing details - never upload
+signing.properties
+keys/
+# build output and downloaded parts
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/models/

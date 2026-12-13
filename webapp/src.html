@@ -64,6 +64,11 @@ table.dl tr.hit td{font-weight:700}table.dl tr.hit td:nth-child(3){color:#e8710a
 details{margin:6px 0}summary{font-weight:700;color:#0f7a55;padding:8px 4px;cursor:pointer}
 .dock{position:fixed;left:0;right:0;bottom:0;max-height:64vh;overflow:auto;padding:14px 12px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(rgba(246,247,244,0),rgba(246,247,244,.97) 16px);z-index:5}
 .dock>.card{max-width:536px;margin:6px auto;box-shadow:0 6px 22px rgba(0,0,0,.25)}
+.thumb-big{width:100%;min-height:160px;border-radius:14px;background:#000;display:block;margin:8px 0;object-fit:cover}
+.pip{width:100%;border-radius:12px}
+.chk{display:flex;gap:10px;align-items:center;padding:6px 0;font-weight:600}.chk i{font-style:normal;width:24px;height:24px;border-radius:50%;background:#0f7a55;color:#fff;display:grid;place-items:center;font-size:13px;flex:none}.chk i.w{background:#e0a400}
+.dots{display:flex;gap:6px;justify-content:center;margin:10px 0}.dots i{width:10px;height:10px;border-radius:50%;background:#cfd6d0}.dots i.on{background:#0f7a55}
+.ev{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid #eef1ee;font-size:14px}.ev:last-child{border:0}
 .dot{flex:none;width:24px;height:24px;border-radius:50%;color:#fff;font-size:12px;font-weight:800;display:grid;place-items:center}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
@@ -364,14 +369,15 @@ function makeBus(code,onMsg){const topic="mockdrive-v1-"+code;
 let pmap=null;
 const EDI=["Edinburgh (Currie)","Edinburgh (Musselburgh)"];
 async function readyCentres(){const out={};for(const n of EDI)out[n]=!!(await idb.get("plan3:"+n));return out}
-async function home(){stopEverything();app.onclick=null;if(SV){try{SV.bus.close()}catch(e){}clearInterval(SV.tick);SV=null}
+async function home(){stopEverything();if(CAMR){try{CAMR.bus.close()}catch(e){}clearInterval(CAMR.send);CAMR=null;AI.listeners.pose=null;try{MDNative.camStop()}catch(e){}}app.onclick=null;if(SV){try{SV.bus.close()}catch(e){}clearInterval(SV.tick);SV=null}
  app.innerHTML=`<div class="lab">MockDrive</div><h1>A full 40-minute mock driving test</h1>
  <p class="mut">Two phones: the driver's phone sits in a holder and shows only the map. The supervisor's phone runs the test.</p>
  <button class="btn" id="bD">I'm the driver – this phone goes in the holder</button>
  <button class="btn alt" id="bS">I'm the supervisor</button>
+ ${NATIVE?`<button class="btn alt" id="bC">This phone films the driver (3rd phone)</button>`:""}
  <div class="card" id="prep" style="margin-top:18px"><b>Edinburgh test centres</b><div class="mut" id="prepS">Checking…</div></div>
  <p class="mut" style="margin-top:18px;font-size:13px">Practice only. A qualified supervising driver must sit beside a learner. Mount the phone in a holder – the driver must not touch it while driving. Routes are practice routes around the test area, not official DVSA routes. Map and road data © OpenStreetMap contributors.</p>`;
- $("#bD").onclick=driverPick;$("#bS").onclick=supJoin;
+ $("#bD").onclick=driverPick;$("#bS").onclick=supJoin;if($("#bC"))$("#bC").onclick=camRole;
  const r=await readyCentres();const all=EDI.every(n=>r[n]);
  if(!$("#prepS"))return;
  $("#prepS").innerHTML=all?"✓ Currie and Musselburgh are built into the app – 10 routes each, no download needed.":`Not ready yet. On Wi-Fi, prepare both now (about 2–3 minutes). After that they work without waiting.<button class="btn" id="prepB">Prepare Edinburgh centres</button>`;
@@ -429,13 +435,151 @@ function driverRoutes(){const r=DS.set.routes.find(x=>x.n===DS.n)||DS.set.routes
  <button class="btn" id="go">Start – connect the supervisor</button><button class="btn alt" id="rp">${typeof BUILTIN!=="undefined"&&BUILTIN[DS.centre]?"Reset to the built-in routes":"Download the roads again"}</button><button class="btn alt" id="bk">Back</button>`;
  $("#act").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.n){DS.n=+b.dataset.n;driverRoutes()}if(b.dataset.x){DS.simX=+b.dataset.x;driverRoutes()}if(b.dataset.mc){manCount=+b.dataset.mc;store.set("manCount",manCount);driverRoutes()}};
  $("#sim").onchange=e=>{DS.sim=e.target.checked;$("#simx").style.display=DS.sim?"":"none"};
- $("#rp").onclick=async()=>{if(typeof BUILTIN!=="undefined"&&BUILTIN[DS.centre]){await seedOne(DS.centre);return driverPin(DS.centre)}await idb.set("plan3:"+DS.centre,null);await idb.set("area2:"+DS.centre,null);driverPin(DS.centre)};$("#bk").onclick=driverPick;$("#go").onclick=()=>driverStart(r);
+ $("#rp").onclick=async()=>{if(typeof BUILTIN!=="undefined"&&BUILTIN[DS.centre]){await seedOne(DS.centre);return driverPin(DS.centre)}await idb.set("plan3:"+DS.centre,null);await idb.set("area2:"+DS.centre,null);driverPin(DS.centre)};$("#bk").onclick=driverPick;$("#go").onclick=()=>driverSetup(r);
  const rpl=$("#rpl");if(rpl)rpl.onclick=async()=>{$("#act").innerHTML=`<p><span class="spin"></span><span id="st">Planning…</span></p>`;try{DS.set=await planRoutes(DS.centre,DS.D,m=>{const e=$("#st");if(e)e.textContent=m});await idb.set("plan3:"+DS.centre,DS.set);DS.n=DS.set.routes[0].n}catch(e){}driverRoutes()}}
 function featText(f){if(!f)return "";const a=[];if(f.sig.length)a.push(`${f.sig.length} set${f.sig.length>1?"s":""} of traffic lights`);if(f.cross.length)a.push(`${f.cross.length} pedestrian crossing${f.cross.length>1?"s":""}`);if(f.stop.length)a.push(`${f.stop.length} STOP sign${f.stop.length>1?"s":""}`);if(f.sch.length)a.push(`${f.sch.length>1?f.sch.length+" schools":"a school"}`);return a.length?"Passes "+a.join(", "):""}
 
+/* ================= cameras + AI (Android app only) ================= */
+const NATIVE=!!(window.MDNative&&MDNative.camStart);
+const AI={caps:null,stat:null,thumbs:{},lastFace:0,listeners:{}};
+window.__ai={
+ pose(t,y,p,ok){if(ok)AI.lastFace=Date.now();const f=AI.listeners.pose;if(f)f(t,y,p,ok)},
+ road(t,arr){const f=AI.listeners.road;if(f)f(t,arr)},
+ thumb(w,u){AI.thumbs[w]=u;const e=document.getElementById("th-"+w);if(e)e.src=u},
+ status(o){if(o&&"both"in o)AI.caps=o;else AI.stat=o;const f=AI.listeners.status;if(f)f(o)}};
+function camCaps(){return new Promise(res=>{if(!NATIVE)return res(null);if(AI.caps)return res(AI.caps);const t=setTimeout(()=>{AI.listeners.status=null;res(null)},5000);
+ AI.listeners.status=o=>{if(o&&"both"in o){clearTimeout(t);AI.listeners.status=null;res(o)}};MDNative.camCaps()})}
+function camStart(o){if(!NATIVE)return Promise.resolve(null);return new Promise(res=>{const t=setTimeout(()=>{AI.listeners.status=null;res({mode:"failed"})},10000);
+ AI.listeners.status=st=>{if(st&&"mode"in st){clearTimeout(t);AI.listeners.status=null;res(st)}};MDNative.camStart(JSON.stringify(o))})}
+function camStop(){if(!NATIVE)return {};try{return JSON.parse(MDNative.camStop()||"{}")}catch(e){return {}}}
+const median=a=>{const b=a.slice().sort((x,y)=>x-y);return b.length?b[b.length>>1]:0};
+
+/* head direction -> side (+1 = as far as the right mirror, -1 = as far as the left mirror) and rear-view mirror */
+function poseSide(c,y,p){const a=c.ahead,dy=y-a[0],r=c.right[0]-a[0],l=c.left[0]-a[0];let side=0;
+ if(r&&Math.sign(dy)===Math.sign(r))side=dy/r;else if(l&&Math.sign(dy)===Math.sign(l))side=-dy/l;
+ const d=(q,b)=>Math.hypot(q[0]-b[0],(q[1]-b[1])*1.5),cur=[y,p];
+ return {side:Math.max(-2,Math.min(2,side)),rear:d(cur,c.rear)<.55*d(c.ahead,c.rear)&&d(cur,c.rear)<d(cur,c.ahead)}}
+
+/* mirror set-up: look at each mirror for a moment so the app learns where they are */
+function calibrate(box,done){const steps=[["ahead","Look straight ahead at the road"],["rear","Look at your rear-view mirror"],["right","Look at your right door mirror"],["left","Look at your left door mirror"]];
+ const c={};let i=0,samples=[],phase="wait",t0=0;
+ const draw=(msg,extra)=>{box.innerHTML=`<div class="lab">Mirror check set-up · ${Math.min(i+1,4)} of 4</div><h2>${steps[Math.min(i,3)][1]}</h2>
+  <p class="mut">${msg}</p><img id="th-driver" class="thumb-big" src="${AI.thumbs.driver||""}" alt="">
+  <div class="bar"><div id="cbar" style="width:0%"></div></div><div class="dots">${steps.map((s,k)=>`<i class="${k<=i?"on":""}"></i>`).join("")}</div>${extra||""}`};
+ const next=()=>{if(i>=steps.length){finish_();return}phase="count";t0=Date.now();samples=[];draw("Hold it there for 2 seconds, like you would on the test.")};
+ const finish_=()=>{AI.listeners.pose=null;const a=c.ahead,r=c.right,l=c.left,re=c.rear;
+  const ok=a&&r&&l&&re&&Math.sign(r[0]-a[0])!==Math.sign(l[0]-a[0])&&Math.abs(r[0]-a[0])>.05&&Math.abs(l[0]-a[0])>.05&&Math.hypot(re[0]-a[0],re[1]-a[1])>.03;
+  if(ok){store.set("calib",c);done(c)}else{box.innerHTML=`<div class="card err">The mirrors were too close together to tell apart. Turn your head a little more towards each mirror and try again.</div><button class="btn" id="cagain">Try again</button>`;$("#cagain").onclick=()=>calibrate(box,done)}};
+ AI.listeners.pose=(t,y,p,okFace)=>{if(phase!=="count")return;const el=Date.now()-t0;const bar=$("#cbar");if(bar)bar.style.width=Math.min(100,el/25)+"%";
+  if(el>500&&okFace)samples.push([y,p]);
+  if(el>2500){if(samples.length<5){phase="wait";draw("The camera can't see your face. Check the phone can see your whole face, then try again.",`<button class="btn" id="cretry">Try again</button>`);$("#cretry").onclick=next;return}
+   c[steps[i][0]]=[median(samples.map(q=>q[0])),median(samples.map(q=>q[1]))];i++;phase="gap";setTimeout(next,600)}};
+ next()}
+
+/* camera check screen (driver phone in 2-phone mode, or the 3rd phone) */
+async function cameraCheck(box,opts,onDone){const both=opts.road&&opts.driver;
+ box.innerHTML=`<p class="mut"><span class="spin"></span>Starting the cameras…</p>`;
+ const st=await camStart({road:opts.road,driver:opts.driver,record:false,analyse:true,preview:opts.driver?"driver":"road"});
+ const drvOk=!!(st&&st.driver),roadOk=!!(st&&st.road);const calib=store.get("calib");
+ box.innerHTML=`<div class="lab">${opts.title||"Cameras"}</div><h2>Check the camera${both?"s":""}</h2>
+  ${both?`<div class="row" style="flex-wrap:nowrap"><button class="chip on" data-pv="driver" style="flex:1">Driver camera</button><button class="chip" data-pv="road" style="flex:1">Road camera</button></div>`:""}
+  ${opts.driver?`<img id="th-driver" class="thumb-big" src="" alt="">`:""}${opts.road?`<img id="th-road" class="thumb-big" src="" alt="" style="display:${opts.driver?"none":"block"}">`:""}
+  ${opts.road?`<div class="chk"><i class="${roadOk?"":"w"}">${roadOk?"✓":"!"}</i>${roadOk?"Road camera working – the bonnet should just be visible":"Road camera didn't start"}</div>`:""}
+  ${opts.driver?`<div class="chk"><i class="${drvOk?"":"w"}">${drvOk?"✓":"!"}</i>${drvOk?"Driver camera working":both?"This phone can't use both cameras at once – use 3 phones for mirror checks":"Driver camera didn't start"}</div>
+  <div class="chk" id="facechk"><i class="w">…</i>Looking for the driver's face</div>
+  <div class="chk"><i class="${calib?"":"w"}">${calib?"✓":"!"}</i>${calib?"Mirror checks set up (you can redo them)":"Mirror check set-up needed – 30 seconds"}</div>`:""}
+  ${opts.driver&&drvOk?`<button class="btn" id="cal">${calib?"Redo the mirror set-up":"Set up mirror checks"}</button>`:""}
+  <button class="btn${opts.driver&&drvOk&&!calib?" alt":""}" id="cdone">${opts.doneText||"Continue"}</button>
+  ${opts.driver?`<p class="mut" style="font-size:13px">Without the mirror set-up the test still runs, but the app won't check mirrors or junction observation.</p>`:""}`;
+ const tick=setInterval(()=>{const e=$("#facechk");if(!e){clearInterval(tick);return}const ok=Date.now()-AI.lastFace<1500;e.innerHTML=`<i class="${ok?"":"w"}">${ok?"✓":"…"}</i>${ok?"Driver's face found":"Looking for the driver's face – both eyes must be visible"}`},500);
+ box.onclick=e=>{const b=e.target.closest("[data-pv]");if(!b)return;box.querySelectorAll("[data-pv]").forEach(x=>x.classList.toggle("on",x===b));MDNative.camPreview(b.dataset.pv);
+  const d=$("#th-driver"),r=$("#th-road");if(d)d.style.display=b.dataset.pv==="driver"?"block":"none";if(r)r.style.display=b.dataset.pv==="road"?"block":"none"};
+ const cal=$("#cal");if(cal)cal.onclick=()=>{clearInterval(tick);box.onclick=null;MDNative.camPreview("driver");calibrate(box,()=>cameraCheck(box,opts,onDone))};
+ $("#cdone").onclick=()=>{clearInterval(tick);box.onclick=null;camStop();onDone({drvOk,roadOk,calib:store.get("calib")})}}
+
+/* driver phone: how many phones, then the camera check */
+async function driverSetup(route){if(!NATIVE)return driverStart(route);
+ app.innerHTML=`<p class="mut"><span class="spin"></span>Checking this phone's cameras…</p>`;
+ const caps=await camCaps()||{back:true,front:true,both:false};const pick=DS.phones||store.get("phones")||(caps.both?2:3);
+ app.innerHTML=`<div class="lab">Phones</div><h2>How many phones for this test?</h2>
+  <button class="card ${pick===2?"on":""}" data-ph="2"><b>2 phones${caps.both?" (recommended)":""}</b><div class="mut">This phone shows the map and films the road with the back camera and the driver with the front camera, at the same time. Needs a car charger.</div></button>
+  <button class="card ${pick===3?"on":""}" data-ph="3"><b>3 phones${caps.both?"":" (recommended for this phone)"}</b><div class="mut">An extra phone on the right of the dashboard films the driver and does the mirror checks. This phone films the road.</div></button>
+  <div class="card dark">${caps.both?"✓ This phone can record both cameras at once.":"This phone can't record both cameras at once, so mirror checks need a 3rd phone."}</div>
+  <button class="btn" id="phn">Next</button><button class="btn alt" id="bk">Back</button>`;
+ let ph=pick;app.onclick=e=>{const b=e.target.closest("[data-ph]");if(!b)return;ph=+b.dataset.ph;app.querySelectorAll("[data-ph]").forEach(x=>x.classList.toggle("on",x===b))};
+ $("#bk").onclick=()=>{app.onclick=null;driverRoutes()};
+ $("#phn").onclick=()=>{app.onclick=null;DS.phones=ph;store.set("phones",ph);
+  cameraCheck(app,{road:true,driver:ph===2,title:ph===2?"2 phones · cameras":"3 phones · road camera",doneText:"Next – connect the other phone"+(ph===3?"s":"")},r=>{DS.mirror=ph===2&&r.drvOk&&!!r.calib;driverStart(route)})}}
+
+/* --- during the drive: rules that turn camera readings into faults --- */
+function aiStart(){if(!NATIVE||!T)return;const s=T.s;T.look=[];T.chk=[];T.mt={};T.ai={mirOk:0,mirMiss:0,juncOk:0,juncMiss:0,moveOk:0,moveMiss:0,lights:0,red:0,close:0,bike:0,face:0,noface:0};
+ T.spd=[];T.redAt=0;T.closeN=0;T.coolF=0;T.bikeN=0;T.coolB=0;T.stopFrom=Date.now();
+ AI.listeners.pose=(t,y,p,ok)=>{if(!T||!T.calib)return;if(!ok){T.ai.noface++;return}T.ai.face++;const r=poseSide(T.calib,y,p);T.look.push({t,mn:r.side,mx:r.side,rear:r.rear});if(T.look.length>2000)T.look.splice(0,500)};
+ AI.listeners.road=(t,arr)=>{if(T&&T.s.stage==="drive")aiRoad(t,arr)};
+ T.aiTick=setInterval(aiChecks,1000)}
+function aiStop(){AI.listeners.pose=null;AI.listeners.road=null;if(T)clearInterval(T.aiTick)}
+function lookIn(t0,t1){let mn=0,mx=0,rear=false,n=0;for(const r of T.look||[])if(r.t>=t0&&r.t<=t1){n++;mn=Math.min(mn,r.mn);mx=Math.max(mx,r.mx);rear=rear||r.rear}return {mn,mx,rear,n}}
+function aiChecks(){if(!T||!T.chk)return;const now=Date.now();T.chk=T.chk.filter(c=>{if(now<c.due)return true;try{c.fn()}catch(e){}return false})}
+function stepDir(t){if(/roundabout/.test(t))return /first exit/.test(t)?"left":"right";if(/U-turn/.test(t))return null;return /left/.test(t)?"left":/right/.test(t)?"right":null}
+/* called from onFix on every GPS reading while driving (real drives only) */
+function aiFix(p,m,lg){if(!NATIVE||(T.sim&&!window.__aiSim)||!T.ai)return;const now=Date.now(),mirror=!!T.calib||T.phones===3,lim=limAt(lg,T.along);
+ T.spd.push([T.along,m]);if(T.spd.length>400)T.spd.splice(0,100);
+ const minSpeed=(a0,a1)=>{let v=99;for(const [a,s] of T.spd)if(a>=a0&&a<=a1)v=Math.min(v,s);return v};
+ if(mirror)for(const st of lg.steps){const k="m"+Math.round(st.at),dir=stepDir(st.text);if(!dir)continue;const o=T.mt[k]=T.mt[k]||{};
+  if(o.t0==null&&T.along>=st.at-90&&T.along<st.at)o.t0=now;
+  if(o.t0!=null&&o.t1==null&&T.along>=st.at-12){o.t1=now;const t0=o.t0,t1=o.t1,rb=/roundabout/.test(st.text);
+   const joined=T.lastMir!=null&&st.at-T.lastMir<70;T.lastMir=st.at;   // turns this close together are one manoeuvre
+   if(!joined)T.chk.push({due:now+8000,fn:()=>{const w=lookIn(t0-4000,t1);if(w.n<3)return;const ok=w.rear||(dir==="left"?w.mn<=-.5:w.mx>=.5);
+    if(ok)T.ai.mirOk++;else{T.ai.mirMiss++;appFault({sev:"Minor",cat:"Use of mirrors – Change direction",why:`No mirror check before ${rb?"the roundabout":"turning "+dir}`,ev:"Driver camera"},p)}}})}
+  if(o.t2==null&&T.along>=st.at+10&&o.t0!=null){o.t2=now;const slow=minSpeed(st.at-35,st.at+5)<7,t0=o.t0,t2=now,rb=/roundabout/.test(st.text);
+   if(slow)T.chk.push({due:now+8000,fn:()=>{const w=lookIn(t0,t2);if(w.n<3)return;const ok=rb?w.mx>=.5:(w.mn<=-.5&&w.mx>=.5);
+    if(ok)T.ai.juncOk++;else{T.ai.juncMiss++;appFault({sev:"Minor",cat:"Junctions – Observation",why:rb?"Didn't look right before joining the roundabout":"Didn't look both ways before pulling out",ev:"Driver camera"},p)}}})}}
+ // moving off after a long stop away from junctions and lights: right mirror / blind spot first
+ if(m<2){if(!T.stopFrom)T.stopFrom=now}
+ else if(m>5&&T.stopFrom){const long=now-T.stopFrom>20000,nearJ=lg.steps.some(st=>Math.abs(st.at-T.along)<45)||(lg.feat&&lg.feat.sig.some(a=>Math.abs(a-T.along)<45));
+  if(long&&!nearJ&&mirror){const t1=now;T.chk.push({due:now+8000,fn:()=>{const w=lookIn(t1-9000,t1);if(w.n<3)return;if(w.mx>=.6)T.ai.moveOk++;else{T.ai.moveMiss++;appFault({sev:"Minor",cat:"Move off – Safety",why:"No look over the right shoulder or in the right mirror before moving off",ev:"Driver camera"},p)}}})}
+  T.stopFrom=0}
+ // traffic lights on the route: red light seen just before driving through without stopping
+ if(lg.feat)for(const a of lg.feat.sig){const k="sg"+a;if(T.mt[k]||T.along<a+5||T.along>a+60)continue;T.mt[k]=1;T.ai.lights++;
+  if(T.redAt&&now-T.redAt<3000&&minSpeed(a-60,a+5)>8){T.ai.red++;appFault({sev:"Serious",cat:"Response to signs / signals – Traffic lights",why:"May have gone through a red light – check the video",ev:"Road camera"},p)}}
+ T.lastMph=m}
+function aiRoad(t,arr){if(T.sim&&!window.__aiSim)return;const m=T.lastMph||0,mps=m/2.237,now=Date.now();
+ for(const o of arr)if(o.k==="traffic light"&&o.c==="red"&&o.h>.04&&o.x>.25&&o.x<.85)T.redAt=now;
+ let near=null;for(const o of arr)if((o.k==="car"||o.k==="truck"||o.k==="bus")&&o.x>.36&&o.x<.64&&o.y>.5&&o.w>.07&&(!near||o.w>near.w))near=o;
+ if(near&&mps>8){const d=(near.k==="car"?1.3:1.8)/near.w,gap=d/mps;if(gap<1)T.closeN++;else T.closeN=0;
+  if(T.closeN>=4&&now>T.coolF){T.coolF=now+60000;T.ai.close++;appFault({sev:"Minor",cat:"Following distance",why:`About ${Math.round(d)} m behind the vehicle in front at ${Math.round(m)} mph – less than a 1-second gap`,ev:"Road camera"},T.lastP)}}
+ else T.closeN=0;
+ const bike=arr.find(o=>o.k==="bicycle"&&o.h>.45&&o.x<.35);
+ if(bike&&m>15){if(++T.bikeN>=2&&now>T.coolB){T.coolB=now+60000;T.ai.bike++;appFault({sev:"Minor",cat:"Clearance / obstructions",why:"Passed close to a cyclist – check the video",ev:"Road camera"},T.lastP)}}else T.bikeN=0}
+
+/* ---------- 3rd phone: films the driver and does the mirror checks ---------- */
+let CAMR=null;
+function camRole(){app.innerHTML=`<div class="lab">3rd phone · driver camera</div><h2>Enter the code shown on the driver's phone</h2>
+ <input class="inp" id="cd" inputmode="numeric" maxlength="6" placeholder="000000" style="font-size:32px;letter-spacing:8px;text-align:center;font-weight:800">
+ <p id="jm" class="mut"></p><button class="btn" id="jn">Connect</button><button class="btn alt" id="bk">Back</button>`;
+ $("#bk").onclick=home;$("#jn").onclick=()=>{const code=$("#cd").value.replace(/\D/g,"");if(code.length!==6){$("#jm").textContent="The code has 6 digits.";return}
+  CAMR={code,s:null,stage:"setup",buf:[],cur:null};CAMR.bus=makeBus(code,m=>{if(m.t==="state"&&CAMR){const was=CAMR.s;CAMR.s=m.s;camRoleState(!was)}});
+  $("#jm").innerHTML=`<span class="spin"></span>Connecting…`;const ping=()=>{if(CAMR&&!CAMR.s){CAMR.bus.send({t:"join",role:"cam"});setTimeout(ping,4000)}};setTimeout(ping,500)}}
+function camRoleState(first){const s=CAMR.s;
+ if(first){cameraCheck(app,{road:false,driver:true,title:`3rd phone · test ${s.code}`,doneText:"Ready – mount this phone"},r=>{CAMR.calib=r.calib;CAMR.stage="ready";camRoleState(false)});return}
+ if(CAMR.stage==="ready"&&(s.stage==="lobby"||s.stage==="tell")&&!CAMR.shownReady){CAMR.shownReady=true;app.innerHTML=`<div class="lab">3rd phone · test ${s.code}</div><h2>Mount this phone on the right of the dashboard, facing the driver</h2>
+  <div class="card">${CAMR.calib?"✓ Mirror checks set up":"Mirror checks not set up – this phone will only record"}</div><p class="mut">Recording starts by itself when the test starts.</p>`;if(!CAMR.sentReady){CAMR.sentReady=true;CAMR.bus.send({t:"camst",v:{ready:true,calib:!!CAMR.calib}})}}
+ if(s.stage==="drive"&&CAMR.stage!=="rec"){CAMR.stage="rec";camStart({driver:true,record:true,analyse:true}).then(st=>{CAMR.st=st;CAMR.bus.send({t:"camst",v:{ready:true,rec:!!(st&&st.driverVideo),calib:!!CAMR.calib}})});
+  AI.listeners.pose=(t,y,p,ok)=>{if(!ok||!CAMR||!CAMR.calib)return;const r=poseSide(CAMR.calib,y,p),sec=Math.floor(t/1000)*1000;let c=CAMR.cur;
+   if(!c||c.t!==sec){if(c)CAMR.buf.push(c);c=CAMR.cur={t:sec,mn:0,mx:0,rear:false}}c.mn=Math.min(c.mn,r.side);c.mx=Math.max(c.mx,r.side);c.rear=c.rear||r.rear};
+  CAMR.send=setInterval(()=>{if(CAMR&&CAMR.buf.length){CAMR.bus.send({t:"look",v:CAMR.buf.splice(0)})}},5000);
+  app.innerHTML=`<div style="background:#000;color:#fff;position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:30px"><div><div style="color:#ff5a4f;font-weight:800">● REC</div><h2>Filming the driver</h2><p style="opacity:.7">Recording stops by itself at the end of the test.</p></div></div>`}
+ if(s.stage==="debrief"&&CAMR.stage==="rec"){CAMR.stage="done";clearInterval(CAMR.send);AI.listeners.pose=null;if(CAMR.cur)CAMR.buf.push(CAMR.cur);if(CAMR.buf.length)CAMR.bus.send({t:"look",v:CAMR.buf.splice(0)});
+  const r=camStop();CAMR.file=r.driver;
+  app.innerHTML=`<div class="lab">3rd phone · test ${s.code}</div><h2>Test finished</h2><p class="mut">The video of the driver is on this phone.</p>
+   ${r.driver?`<video src="/media/${r.driver}" controls playsinline style="width:100%;border-radius:14px"></video><button class="btn" id="sv">Save to the gallery</button>`:`<div class="card">No video was recorded.</div>`}
+   <button class="btn alt" id="fin">Finish</button>`;
+  const sv=$("#sv");if(sv)sv.onclick=()=>{sv.textContent=MDNative.saveVideo(r.driver)?"Saved to Movies/MockDrive":"Couldn't save";sv.disabled=true};
+  $("#fin").onclick=()=>{try{CAMR.bus.close()}catch(e){}CAMR=null;home()}}}
+
 /* ---------- driver test ---------- */
 let T=null;
-function stopEverything(){if(!T)return;try{navigator.geolocation.clearWatch(T.watch)}catch(e){}clearInterval(T.simT);clearInterval(T.beat);try{T.bus.close()}catch(e){}try{T.rec&&T.rec.state!=="inactive"&&T.rec.stop()}catch(e){}try{T.stream&&T.stream.getTracks().forEach(t=>t.stop())}catch(e){}try{T.wake&&T.wake.release()}catch(e){}$("#test").style.display="none";T=null}
+function stopEverything(){if(!T)return;try{if(NATIVE){aiStop();MDNative.camStop()}}catch(e){}try{navigator.geolocation.clearWatch(T.watch)}catch(e){}clearInterval(T.simT);clearInterval(T.beat);try{T.bus.close()}catch(e){}try{T.rec&&T.rec.state!=="inactive"&&T.rec.stop()}catch(e){}try{T.stream&&T.stream.getTracks().forEach(t=>t.stop())}catch(e){}try{T.wake&&T.wake.release()}catch(e){}$("#test").style.display="none";T=null}
 
 async function driverStart(route){unlockAudio();if(route.parkAt==null)route.parkAt=project(route.leg.pts,route.leg.cum,route.park,0,route.leg.pts.length).along;if(!route.pp&&DS.D&&route.leg.wi)route.pp=findPP(DS.D,route.leg,project(route.leg.pts,route.leg.cum,route.park,0,route.leg.pts.length).along,route.signs);if(!route.pp)route.pp=[];if(!route.parkPt)route.parkPt=pointAt(route.leg.pts,route.leg.cum,project(route.leg.pts,route.leg.cum,route.park,0,route.leg.pts.length).along).p;
  const code=String(Math.floor(100000+Math.random()*900000));const tell=Math.floor(Math.random()*TELL.length);const opts=[tell];
@@ -447,13 +591,15 @@ async function driverStart(route){unlockAudio();if(route.parkAt==null)route.park
   faults:[],idx:0,along:0,off:0,rerouted:false,rerouting:false,announced:new Set(),signs:{started:false,active:false},park:{asked:false,done:false},pp:{idx:0,asked:false,done:!manPlan(route).pp,list:route.pp||[]},showThanked:false,estopN:0,estopUntil:0,
   prevSpeed:0,prevT:0,sp:0,cool:0,coolS:0,stopMin:{},simStop:new Set(),finished:false,simAlong:0,lastBeat:0};
  // permissions now, while the driver can still touch the phone
- try{T.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false})}catch(e){T.stream=null}
+ if(!NATIVE){try{T.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false})}catch(e){T.stream=null}}else T.stream=null;
  if(!T.sim)navigator.geolocation.getCurrentPosition(()=>{},()=>{},{enableHighAccuracy:true});
  if(!T.s.bayOn){T.park.asked=T.park.done=true}
+ T.phones=NATIVE?(DS.phones||2):0;T.s.phones=T.phones;T.calib=NATIVE&&T.phones===2&&DS.mirror?store.get("calib"):null;T.s.mirror=!!T.calib;
  T.bus=makeBus(code,driverMsg);
  app.innerHTML=`<div class="lab">Step 3 · Connect the supervisor</div><h2>On the supervisor's phone, open this page, tap “I'm the supervisor” and enter:</h2>
  <div class="code">${code}</div><p class="mut" style="text-align:center"><span class="spin"></span>Waiting for the supervisor…</p>
- ${T.stream?"":`<div class="card err">Camera not available – the test will run without video.</div>`}
+ ${T.stream||NATIVE?"":`<div class="card err">Camera not available – the test will run without video.</div>`}
+ ${T.phones===3?`<div class="card dark">3rd phone: open MockDrive on it, tap “This phone films the driver” and enter the same code.</div>`:""}
  <p class="mut">Then mount this phone in the holder with the back camera facing the road, and plug it in. Once the test starts this screen shows only the map and ignores touches.</p>
  <button class="btn alt" id="cx">Cancel</button>`;$("#cx").onclick=home}
 
@@ -461,6 +607,9 @@ function broadcast(){if(!T)return;T.bus.send({t:"state",s:T.s,fl:T.faults.slice(
 function flagCp(centre,p){const k="badcp:"+centre,a=store.get(k)||[];if(!a.some(b=>dist(b,p)<60))a.push(p);store.set(k,a)}
 function schoolTime(){const d=new Date(),w=d.getDay(),t=d.getHours()*60+d.getMinutes();return w>0&&w<6&&((t>=480&&t<=570)||(t>=870&&t<=975))}
 function driverMsg(m){if(!T)return;const s=T.s;
+ if(m.t==="join"&&m.role==="cam"){s.cam=true;broadcast();return}
+ if(m.t==="camst"){const ch=!s.cam||JSON.stringify(s.camst)!==JSON.stringify(m.v);s.cam=true;s.camst=m.v;if(ch)broadcast();return}
+ if(m.t==="look"){if(T.look&&Array.isArray(m.v))T.look.push(...m.v);return}
  if(m.t==="join"){if(!s.sup){s.sup=true;openTestView()}broadcast();return}
  if(m.t!=="cmd")return;const c=m.c;
  if(c==="mode")s.mode=m.v;
@@ -497,7 +646,9 @@ function lockScreen(on){$("#shield").style.display=on?"block":"none";$("#lock").
 ["touchstart","touchmove","pointerdown","click","contextmenu"].forEach(ev=>$("#shield").addEventListener(ev,e=>{e.preventDefault();e.stopPropagation()},{passive:false}));
 
 function startDrive(){const s=T.s;s.startedAt=Date.now();T.startedAt=s.startedAt;say(V.start);lockScreen(true);
- if(T.stream){try{const mt=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm","video/mp4"].find(x=>window.MediaRecorder&&MediaRecorder.isTypeSupported(x));
+ if(NATIVE){camStart({road:true,driver:T.phones===2&&!!T.calib,record:true,analyse:true}).then(st=>{if(!T)return;T.camSt=st||{};
+   T.s.ai={road:!!(st&&st.road),drv:T.phones===3?!!(T.s.camst&&T.s.camst.calib):!!(st&&st.driver&&T.calib),video:!!(st&&st.roadVideo)};if(T.phones===2&&!(st&&st.driver))T.calib=null;broadcast()});aiStart()}
+ else if(T.stream){try{const mt=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm","video/mp4"].find(x=>window.MediaRecorder&&MediaRecorder.isTypeSupported(x));
   T.chunks=[];T.rec=new MediaRecorder(T.stream,mt?{mimeType:mt,videoBitsPerSecond:2500000}:undefined);T.rec.ondataavailable=e=>e.data&&e.data.size&&T.chunks.push(e.data);T.rec.start(10000)}catch(e){T.rec=null}}
  tmap.markers=[];tmap.s=.9;tmap.anchorY=.66;tmap.c=T.route.leg.pts[0];tmap.rot=tmap.car.h;tmap.draw();
  if(T.sim)T.simT=setInterval(simStep,1000);
@@ -551,15 +702,17 @@ function onFix(p,mps,hd){if(!T||T.finished)return;const now=Date.now(),s=T.s,r=T
     else if(T.along>=a+4&&T.stopMin[k]!=null){T.announced.add(k);if(T.stopMin[k]>3)appFault({sev:"Serious",cat:"Response to signs / signals – Traffic signs",why:`Didn't stop at the STOP sign (slowest ${Math.round(T.stopMin[k])} mph)`,ev:"GPS + map"},p)}}
    const sc=ft.sch.find(x=>Math.abs(x.at-T.along)<150);
    if(sc&&m>lim+1&&schoolTime()&&now>T.coolS){T.coolS=now+60000/(T.sim||1);appFault({sev:"Minor",cat:"Use of speed",why:`${Math.round(m)} mph in a ${lim} limit passing ${sc.name||"a school"} at school time`,ev:"GPS + map"},p)}}
+  try{aiFix(p,m,lg)}catch(e){}
   s.speed=Math.round(m);s.lim=lim;s.prog=+Math.min(1,T.along/lg.length).toFixed(3)}
  T.prevSpeed=mps;T.prevT=now;T.lastP=p}
 
 async function finish(){if(!T||T.finished)return;T.finished=true;const s=T.s;try{navigator.geolocation.clearWatch(T.watch)}catch(e){}clearInterval(T.simT);clearInterval(T.beat);
  if(s.stage==="drive")say(V.end);s.stage="debrief";s.clock=Math.round(T.clock||0);broadcast();lockScreen(false);
+ if(NATIVE){aiStop();const r=camStop();T.files=r;T.videoUrl=r.road?"/media/"+r.road:null;T.drvUrl=r.driver?"/media/"+r.driver:null;if(T.ai)s.aiStats=T.ai;broadcast()}
  let url=null;if(T.rec&&T.rec.state!=="inactive"){await new Promise(res=>{T.rec.onstop=res;T.rec.stop()});url=URL.createObjectURL(new Blob(T.chunks,{type:T.rec.mimeType||"video/webm"}))}
  try{T.stream&&T.stream.getTracks().forEach(t=>t.stop())}catch(e){}
  try{document.exitFullscreen&&document.fullscreenElement&&document.exitFullscreen()}catch(e){}
- $("#test").style.display="none";T.videoUrl=url;debrief(true)}
+ $("#test").style.display="none";if(!NATIVE)T.videoUrl=url;debrief(true)}
 
 /* ---------- debrief (both phones) ---------- */
 function resultOf(fl,s){s=s||{};const live=fl.filter(f=>!f.removed);
@@ -584,7 +737,8 @@ function debrief(isDriver,ss,fl){const s=isDriver?T.s:ss,faults=isDriver?T.fault
  app.innerHTML=`<div class="lab">Mock test result · Route ${s.n}</div><div class="big" style="color:${R.pass?"#0f7a55":"#d93025"}">${R.pass?"PASS":"FAIL"}</div>
  <p class="mut">${R.mi} driving fault${R.mi===1?"":"s"} (minors, 15 allowed) · ${R.ma} serious or dangerous${R.pass?"":" – the test is failed with 16 or more minors, or any serious or dangerous fault"}.</p>
  ${habLeft.length?`<div class="card" style="border-color:#e8710a"><b>Watch out:</b> ${habLeft.map(esc).join(", ")} happened 3 or more times. A real examiner might have marked ${habLeft.length>1?"these":"this"} as serious.</div>`:""}
- ${isDriver?(T.videoUrl?`<video id="vid" src="${T.videoUrl}" controls playsinline></video>${window.MDNative?`<p class="mut">The video stays here until you tap Finish.</p>`:`<a class="btn alt" style="text-align:center;text-decoration:none" href="${T.videoUrl}" download="mockdrive-route${s.n}.webm">Save the video</a>`}`:`<div class="card">No video was recorded.</div>`):`<p class="mut">The video of the drive is on the driver's phone.</p>`}
+ ${isDriver?(T.videoUrl?`<video id="vid" src="${T.videoUrl}" controls playsinline></video>${T.drvUrl?`<div class="lab" style="margin:6px 4px 2px">Driver camera</div><video id="vid2" src="${T.drvUrl}" muted playsinline class="pip"></video>`:""}${NATIVE?`<button class="btn alt" id="sv">Save ${T.drvUrl?"both videos":"the video"} to the gallery</button>`:`<a class="btn alt" style="text-align:center;text-decoration:none" href="${T.videoUrl}" download="mockdrive-route${s.n}.webm">Save the video</a>`}`:`<div class="card">No video was recorded.</div>`):`<p class="mut">The video of the drive is on the driver's phone${s.phones===3?" (the driver camera video is on the 3rd phone)":""}.</p>`}
+ ${aiCard(s)}
  <h2>Driving test report</h2>
  <table class="dl"><tr><th></th><th>Minors</th><th>S</th><th>D</th></tr>${rows(false)||`<tr><td colspan="4">No faults marked</td></tr>`}</table>
  <details><summary>Show the full report</summary><table class="dl"><tr><th></th><th>Minors</th><th>S</th><th>D</th></tr>${rows(true)}</table></details>
@@ -599,7 +753,16 @@ function debrief(isDriver,ss,fl){const s=isDriver?T.s:ss,faults=isDriver?T.fault
  <button class="btn" id="fin">Finish</button>`;
  $("#fin").onclick=()=>{if(isDriver&&T&&T.videoUrl&&!confirmLeave())return;home()};
  app.onclick=e=>{const b=e.target.closest("[data-t]");const v=$("#vid");if(b&&v){v.currentTime=Math.max(0,+b.dataset.t/sim-6);v.play()}};
+ const v1=$("#vid"),v2=$("#vid2");if(v1&&v2){const sync=()=>{if(Math.abs(v2.currentTime-v1.currentTime)>.4)v2.currentTime=v1.currentTime};v1.addEventListener("play",()=>{sync();v2.play().catch(()=>{})});v1.addEventListener("pause",()=>v2.pause());v1.addEventListener("seeked",sync);v1.addEventListener("timeupdate",sync)}
+ const sv=$("#sv");if(sv&&isDriver)sv.onclick=()=>{const f=T.files||{};let ok=true;if(f.road)ok=MDNative.saveVideo(f.road)&&ok;if(f.driver)ok=MDNative.saveVideo(f.driver)&&ok;sv.textContent=ok?"Saved to your gallery (Movies/MockDrive)":"Couldn't save – check storage space";sv.disabled=true;leaveArmed=true};
  window.scrollTo(0,0)}
+function aiCard(s){const a=s.aiStats;if(!a)return "";const row=(ok,miss,lab)=>ok+miss?`<div class="ev"><span class="dot" style="background:${miss?"#e0a400":"#0f7a55"}">${miss||"✓"}</span><span style="flex:1"><b>${lab}</b> · ${ok} done${miss?`, ${miss} missed`:""}</span></div>`:"";
+ const rows=[row(a.mirOk,a.mirMiss,"Mirror checks before turns"),row(a.juncOk,a.juncMiss,"Looking both ways at junctions"),row(a.moveOk,a.moveMiss,"Checks before moving off"),
+  a.lights?`<div class="ev"><span class="dot" style="background:${a.red?"#e8710a":"#0f7a55"}">${a.red||"✓"}</span><span style="flex:1"><b>${a.lights} sets of traffic lights</b>${a.red?` · ${a.red} to check on the video`:""}</span></div>`:"",
+  a.close?`<div class="ev"><span class="dot" style="background:#e0a400">${a.close}</span><span style="flex:1"><b>Too close to the vehicle in front</b></span></div>`:"",
+  a.bike?`<div class="ev"><span class="dot" style="background:#e0a400">${a.bike}</span><span style="flex:1"><b>Close pass on a cyclist</b> – check the video</span></div>`:""].join("");
+ const seen=a.face+a.noface?Math.round(a.face/(a.face+a.noface)*100):null;
+ return rows||seen!=null?`<h2>AI checks</h2><div class="card">${rows||`<div class="mut">No AI checks were possible on this drive.</div>`}${seen!=null?`<div class="mut" style="margin-top:6px">Driver's face seen ${seen}% of the time.</div>`:""}</div>`:""}
 let leaveArmed=false;function confirmLeave(){if(leaveArmed)return true;leaveArmed=true;$("#fin").textContent="Tap again – the video will be lost unless saved";setTimeout(()=>leaveArmed=false,4000);return false}
 
 /* ---------- supervisor ---------- */
@@ -616,6 +779,7 @@ function supRender(){const s=SV.s,R=resultOf(SV.fl,s);
  if(s.stage==="debrief")return debrief(false,s,SV.fl);
  if(s.stage==="lobby"){app.innerHTML=`<div class="lab">Connected · test ${s.code}</div><h2>${esc(s.centre)} · Route ${s.n}</h2>
   <p class="mut">${s.miles} miles · ${[s.ppOn?"parallel park":"",s.bayOn!==false?s.man.toLowerCase():""].filter(Boolean).join(" + ")}${s.signsPlace?` · follow the signs to ${esc(s.signsPlace)}`:""}${s.estop?" · emergency stop":""}${s.sim?` · simulated drive ${s.sim}×`:""}</p>
+  ${s.phones===3?`<div class="card ${s.cam?"":"err"}">${s.cam?`✓ 3rd phone (driver camera) connected${s.camst&&s.camst.calib?" · mirror checks set up":""}`:`Waiting for the 3rd phone – on it, tap “This phone films the driver” and enter ${s.code}`}</div>`:""}
   <h2>1. Eyesight check</h2><div class="card"><div class="mut">Stand outside with the driver. Ask them to read the number plate of a parked car about 20 metres away (about 5 car lengths).</div>
    <div class="row" style="margin-top:8px"><button class="chip ${s.eye==="pass"?"on":""}" data-eye="pass">Read it correctly</button><button class="chip ${s.eye==="fail"?"on":""}" data-eye="fail">Couldn't read it</button></div></div>
   <h2>2. Who marks faults?</h2>${[["app","App decides, I can change it (recommended)"],["auto","App decides on its own"],["sup","I decide (app detection off)"]].map(([k,l])=>`<button class="card ${s.mode===k?"on":""}" data-mode="${k}">${l}</button>`).join("")}
@@ -655,6 +819,7 @@ function supRender(){const s=SV.s,R=resultOf(SV.fl,s);
  app.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:flex-end"><div><div class="lab">Route ${s.n} · ${esc(s.centre)}</div><div class="big" id="clk">${mmss(TEST_S-(Date.now()-s.startedAt)/1000*(s.sim||1))}</div></div>
   <div style="text-align:right"><b style="color:${s.speed>s.lim+3?"#d93025":"inherit"}">${s.speed} mph</b><div class="mut">limit ${s.lim} · <span style="color:#d93025">●</span> REC</div></div></div>
   <div class="bar"><div style="width:${Math.round(s.prog*100)}%"></div></div>
+  ${s.ai?`<div class="mut" style="font-size:12px;margin:-2px 4px 6px">AI: road camera ${s.ai.road?"✓":"off"} · mirror checks ${s.ai.drv?"✓":"off"}</div>`:""}
   ${s.signsOn?`<div class="card dark"><div class="lab">Following the signs to ${esc(s.signsPlace)}</div><div>Route hidden on the driver's map. Wrong turns: ${s.wrong} (not a fault on their own)</div></div>`:""}
   ${s.estop&&!s.estopDone?`<button class="btn alt" id="es">Do the emergency stop now</button><p class="mut" style="font-size:12px">Only on a quiet road with nothing close behind. The phone warns first, then says “Stop!” about 9 seconds later.</p>`:""}
   <div class="row" style="margin:12px 0 4px;flex-wrap:nowrap"><button class="btn alt" style="flex:1;margin:0" id="rpt">🔊 Repeat last instruction</button><button class="btn alt" style="width:auto;margin:0;padding:0 18px" id="undo" ${und?"":"disabled"}>Undo</button></div>

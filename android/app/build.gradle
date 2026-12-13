@@ -1,0 +1,61 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.mockdrive.app'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.mockdrive.app'
+        minSdk 26
+        targetSdk 36
+        versionCode 12
+        versionName '0.12'
+    }
+
+    // The signing password lives in keys/signing.properties on your own computer only.
+    // That file is never uploaded to GitHub.
+    def signProps = new Properties()
+    def signFile = rootProject.file('../keys/signing.properties')
+    if (signFile.exists()) { signFile.withInputStream { signProps.load(it) } }
+
+    signingConfigs {
+        release {
+            storeFile rootProject.file('../keys/' + (signProps['storeFile'] ?: 'mockdrive.keystore'))
+            storePassword signProps['storePassword']
+            keyAlias signProps['keyAlias'] ?: 'mockdrive'
+            keyPassword signProps['keyPassword']
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    androidResources {
+        noCompress += ['html', 'tflite', 'task']
+    }
+}
+
+dependencies {
+    def camerax = '1.4.2'
+    implementation 'androidx.activity:activity:1.10.1'
+    implementation "androidx.camera:camera-core:$camerax"
+    implementation "androidx.camera:camera-camera2:$camerax"
+    implementation "androidx.camera:camera-lifecycle:$camerax"
+    implementation "androidx.camera:camera-video:$camerax"
+    implementation 'com.google.mediapipe:tasks-vision:0.10.14'
+}
